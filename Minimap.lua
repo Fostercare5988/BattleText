@@ -39,8 +39,7 @@ button:RegisterForDrag("LeftButton")
 local icon = button:CreateTexture(nil, "BACKGROUND")
 icon:SetSize(20, 20)
 icon:SetPoint("CENTER", button, "CENTER", 0, 1)
-icon:SetTexture(BT.SWORDS) -- the crossed swords of +Combat
-icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+icon:SetTexture("Interface\\AddOns\\BattleText\\media\\BattleText-Icon") -- lines rising, the newest lit
 local border = button:CreateTexture(nil, "OVERLAY")
 border:SetSize(54, 54)
 border:SetPoint("TOPLEFT", button, "TOPLEFT", 0, 0)
