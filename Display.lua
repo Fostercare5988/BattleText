@@ -1,11 +1,15 @@
 -- Display: each line is a small frame whose animation groups move, pop and fade
 -- it ("Animation"), so no Lua runs between messages. Lines about you and your
--- attacks wait 0.3 s, and like lines merge into one; notices show at once.
+-- attacks wait 0.3 s, and like lines merge into one (the page's Merge); notices
+-- show at once. Size, font, speed and icons are the page's.
 -- UNVERIFIED: test in game, the Scale pop on a font string (read from API.md only).
 local _, BT = ...
+local db = BattleTextDB
 
-local FONT = "Interface\\AddOns\\BattleText\\Fonts\\Inter-Bold.ttf"
-local SPEED = 75              -- px a second: the old step of 1.5
+-- The page's fonts: the addon's own and the four the client ships.
+BT.FONTS = { INTER = "Interface\\AddOns\\BattleText\\Fonts\\Inter-Bold.ttf", FRIZ = "Fonts\\FRIZQT__.TTF",
+    ARIAL = "Fonts\\ARIALN.TTF", MORPHEUS = "Fonts\\MORPHEUS.TTF", SKURRI = "Fonts\\SKURRI.TTF" }
+local FONTS = BT.FONTS
 local POP_IN, POP_HOLD, POP_OUT = 0.15, 2, 0.5
 local STEP, GAP = 30, 2       -- px between popped lines; between scrolling ones
 local LINES = 10              -- scrolling lines and popped lines per area
@@ -35,12 +39,12 @@ local function NewLine(area, pop)
     frame:SetWidth(1)
     frame:SetHeight(1)
     local text = frame:CreateFontString(nil, "OVERLAY")
-    text:SetFont(FONT, 20, "OUTLINE")
+    text:SetFont(FONTS.INTER, 20, "OUTLINE")
     text:SetPoint(area.point, frame, area.point, 0, 0)
     local icon = frame:CreateTexture(nil, "OVERLAY")
     icon:SetPoint("RIGHT", text, "LEFT", -4, 0)
     icon:SetTexCoord(0.125, 0.875, 0.125, 0.875)
-    local line = { frame = frame, text = text, icon = icon, size = 20 }
+    local line = { frame = frame, text = text, icon = icon, size = 20, font = FONTS.INTER }
     local group = frame:CreateAnimationGroup()
     group:SetIgnoreFramerateThrottle(true)
     group:SetScript("OnFinished", function() Release(line) end)
@@ -68,13 +72,9 @@ local function NewLine(area, pop)
         path:CreateControlPoint():SetOffset(-1, -1)
         path:CreateControlPoint():SetOffset(0, 0)
         line.shake = shake
-    else
-        local seconds = area.height / SPEED
-        local move = group:CreateAnimation("Translation")
-        move:SetOffset(0, area.height)
-        move:SetDuration(seconds)
-        fade:SetStartDelay(seconds / 2)
-        fade:SetDuration(seconds / 2)
+    else -- the times follow the page's speed (Scrolling)
+        line.move, line.fade = group:CreateAnimation("Translation"), fade
+        line.move:SetOffset(0, area.height)
     end
     line.group = group
     return line
@@ -95,6 +95,13 @@ local function Scrolling(area, size)
     local line = area.lines[slot] or NewLine(area)
     area.lines[slot] = line
     if line.busy then line.group:Stop() end
+    local seconds = area.height / db.speed
+    if line.seconds ~= seconds then
+        line.seconds = seconds
+        line.move:SetDuration(seconds)
+        line.fade:SetStartDelay(seconds / 2)
+        line.fade:SetDuration(seconds / 2)
+    end
     local floor, j = size + GAP, slot
     for _ = 2, LINES do
         j = j == 1 and LINES or j - 1
@@ -123,21 +130,26 @@ local function Popped(area)
         end
         if not taken then line.place = place; break end
     end
-    Anchor(area, line, area.height / 2 + line.place * STEP)
+    Anchor(area, line, area.height / 2 + line.place * STEP * db.size / 20)
     return line
 end
 
--- Shows one line. A crit pops and shakes; a kind marked pop only pops.
+-- Shows one line. A crit pops and shakes; a kind marked pop only pops. The
+-- kinds' sizes are for text size 20; the page's size scales them all.
 function BT.Draw(kind, text, icon, crit, school)
     local area = BT.areas[kind.area]
     local pop = crit or kind.pop
-    local size = crit and kind.critSize or kind.size
+    local size = math.floor((crit and kind.critSize or kind.size) * db.size / 20 + 0.5)
+    local font = FONTS[db.font] or FONTS.INTER
     local line = pop and Popped(area) or Scrolling(area, size)
-    if line.size ~= size then line.text:SetFont(FONT, size, "OUTLINE"); line.size = size end
+    if line.size ~= size or line.font ~= font then
+        line.text:SetFont(font, size, "OUTLINE")
+        line.size, line.font = size, font
+    end
     local rgb = SCHOOL_RGB[school]
     if rgb then line.text:SetTextColor(rgb[1], rgb[2], rgb[3]) else line.text:SetTextColor(kind.r, kind.g, kind.b) end
     line.text:SetText(text)
-    if icon then
+    if icon and db.icons then
         local width = size * (kind.iconScale or 1)
         line.icon:SetTexture(icon)
         line.icon:SetWidth(width)
@@ -162,8 +174,13 @@ function BT.Text(template, amount, spell, name)
     return (string.gsub(template, "%%(%a)", fill))
 end
 
+-- A kind whose row is off (Combat.lua gives each its key), or every kind while
+-- BattleText is off, shows nothing.
+local function Off(kind) return not db.enabled or kind.key and not db[kind.key] end
+
 -- A notice shows at once.
 function BT.Notice(kind, amount, spell, name, icon)
+    if Off(kind) then return end
     BT.Draw(kind, BT.Text(kind.text, amount, spell, name), icon)
 end
 
@@ -240,12 +257,20 @@ local function Flush()
     Clear()
 end
 
+-- A hit, heal or miss: like ones merge in a 0.3 s window, or each shows at once
+-- with Merge off. A number under the page's "Hide numbers below" shows nothing.
 function BT.Queue(kind, amount, spell, spellID, name, guid, school, crit, partial, partialAmount)
+    if Off(kind) or amount and amount < db.minimum then return end
     local e = spare[#spare]
     if e then spare[#spare] = nil else e = {} end
     e.kind, e.amount, e.spell, e.spellID, e.name, e.guid = kind, amount, spell, spellID, name, guid
     e.school, e.crit, e.partial, e.partialAmount = school, crit, partial, partialAmount
     e.count, e.crits = 1, crit and 1 or 0
+    if not db.merge then
+        Show(e)
+        spare[#spare + 1] = e
+        return
+    end
     count = count + 1
     queue[count] = e
     if not waiting then
@@ -254,10 +279,9 @@ function BT.Queue(kind, amount, spell, spellID, name, guid, school, crit, partia
     end
 end
 
--- A loading screen: every line stops and goes back, and the queue empties.
-local frame = CreateFrame("Frame")
-frame:RegisterEvent("PLAYER_ENTERING_WORLD")
-frame:SetScript("OnEvent", function()
+-- A loading screen, or BattleText turned off: every line stops and goes back,
+-- and the queue empties.
+function BT.Reset()
     for _, area in pairs(BT.areas) do
         area.frame:StopAnimating()
         for i = 1, LINES do
@@ -266,4 +290,23 @@ frame:SetScript("OnEvent", function()
         end
     end
     Clear()
-end)
+end
+local frame = CreateFrame("Frame")
+frame:RegisterEvent("PLAYER_ENTERING_WORLD")
+frame:SetScript("OnEvent", BT.Reset)
+
+-- Test: a line of each kind in its area, at the page's size, font and speed.
+local TEST = {
+    { "IN_HIT", 1234 }, { "IN_HEAL", 512, nil, "Halfwit", "Interface\\Icons\\Spell_Holy_Renew" },
+    { "OUT_SPELL", 2345, nil, nil, "Interface\\Icons\\Spell_Fire_FlameBolt", true, 4 }, { "OUT_HIT", 420 },
+    { "BUFF", nil, "Sprint", nil, "Interface\\Icons\\Ability_Rogue_Sprint" },
+    { "READY", nil, "Riposte", nil, "Interface\\Icons\\Ability_Warrior_Challange" },
+}
+function BT.Test()
+    if not db.enabled then return end
+    for _, t in ipairs(TEST) do
+        local kind = BT.kinds[t[1]]
+        local amount = t[7] and t[2] and SCHOOL[t[7]] .. t[2] .. "|r" or t[2]
+        BT.Draw(kind, BT.Text(kind.text, amount, t[3], t[4]), t[5], t[6], t[7])
+    end
+end

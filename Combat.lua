@@ -38,6 +38,7 @@ BT.kinds = {
     BUFF_FADE = K(N, "-[%s]", 0.698, 0.698, 0),
     COMBAT_ENTER = K(N, "+Combat", 1, 0.25, 0.25), COMBAT_LEAVE = K(N, "-Combat", 0.25, 1, 0.25),
     POWER_GAIN = K(N, "+%a", 0.31, 0.31, 0.878), POWER_LOSS = K(N, MINUS .. "%a", 0.757, 0.271, 0.824),
+    MANA_GAIN = K(N, "+%a", 0.31, 0.31, 0.878),
     CP = K(N, "%a CP", 1, 0.502, 0), CP_FULL = K(N, "%a CP Finish It!", 1, 0.502, 0),
     HONOR = K(N, "+%a Honor", 0.502, 0.502, 0.698), SKILL = K(N, "%s: %a", 0.333, 0.333, 1),
     REP_GAIN = K(N, "+%a Reputation%n", 0.502, 0.502, 0.698), REP_LOSS = K(N, MINUS .. "%a Reputation%n", 0.502, 0.502, 0.698),
@@ -47,12 +48,28 @@ BT.kinds = {
     -- The alerts (the old triggers).
     WINDFURY = K(N, "Windfury!", 1, 1, 0, 26, nil, true), CLEARCASTING = K(N, "Clearcasting!", 1, 1, 0, 26, nil, true),
     LOW_HEALTH = K(N, "Low Health! (%a)", 1, 0.502, 0.502, 26), LOW_MANA = K(N, "Low Mana! (%a)", 0.502, 0.502, 1, 26),
-    READY = K(N, "%s!", 1, 1, 0, 26, nil, true),
+    READY = K(N, "%s!", 1, 1, 0, 26, nil, true), COOLDOWN = K(N, "%s ready!", 0.4, 1, 0.4, 22),
 }
 local KINDS = BT.kinds
 KINDS.COMBAT_ENTER.tint, KINDS.COMBAT_ENTER.iconScale = { 1, 0.2, 0.2 }, 2
 KINDS.COMBAT_LEAVE.tint, KINDS.COMBAT_LEAVE.iconScale = { 0.2, 1, 0.2 }, 2
 BT.SWORDS = SWORDS
+
+-- The page's row for each kind of line (Lines page): hits on you and your hits by
+-- damage, misses and heals, and the notices by kind. The alerts have rows of their own.
+local NOTICES = { DEBUFF = "auras", DEBUFF_STACK = "auras", BUFF = "auras", BUFF_STACK = "auras", BUFF_FADE = "auras",
+    COMBAT_ENTER = "combat", COMBAT_LEAVE = "combat", POWER_GAIN = "power", POWER_LOSS = "power",
+    CP = "combo", CP_FULL = "combo", XP = "progress", SKILL = "progress",
+    HONOR = "honor", REP_GAIN = "honor", REP_LOSS = "honor", KILL_PLAYER = "kills", KILL_NPC = "kills" }
+local DAMAGE = { HIT = true, SPELL = true, DOT = true, ENV = true }
+for name, kind in pairs(KINDS) do
+    local side, what = string.match(name, "^(%u+)_(.+)$")
+    if side == "IN" or side == "OUT" then
+        kind.key = string.lower(side) .. ((what == "HEAL" or what == "HOT") and "Heals" or DAMAGE[what] and "Damage" or "Misses")
+    else
+        kind.key = NOTICES[name]
+    end
+end
 
 -- Lookups made once: hits by side and kind, misses by side, spell or melee, and
 -- missType (a parry deflected is a parry; a melee resist or reflect is a spell's).
@@ -218,6 +235,11 @@ log:SetScript("OnEvent", function()
     if handler then handler() end
 end)
 
+-- The combat log, while BattleText is on (the page's first row).
+function BT.Listen()
+    if db.enabled then log:RegisterEvent("COMBAT_LOG_EVENT") else log:UnregisterEvent("COMBAT_LOG_EVENT") end
+end
+
 -- At login: the filter, set once (it stays over /reload), and your GUID.
 local frame = CreateFrame("Frame")
 frame:RegisterEvent("PLAYER_LOGIN")
@@ -229,6 +251,6 @@ frame:SetScript("OnEvent", function(_, event)
         CombatLogResetFilter()
         CombatLogAddFilter(SUBEVENTS, COMBATLOG_FILTER_ME)
         CombatLogAddFilter(SUBEVENTS, nil, COMBATLOG_FILTER_ME)
-        log:RegisterEvent("COMBAT_LOG_EVENT")
+        BT.Listen()
     end
 end)

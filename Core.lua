@@ -1,6 +1,6 @@
 -- BattleText: your own fight as text that scrolls up beside your character
 -- (hits on you on the left, your hits on the right, notices above) and a few
--- short alerts. Its page is in ClassicAPI's Settings window (AddOn Options, or /bt).
+-- short alerts. Its pages are in ClassicAPI's Settings window (AddOn Options, or /bt).
 -- Doc headings are ClassicAPI's docs/API.md; "FrameXML" is the client's own code.
 if not CLASSIC_API_VERSION then error("BattleText needs ClassicAPI.", 0) end
 
@@ -8,9 +8,18 @@ local _, BT = ...
 BattleTextDB = BattleTextDB or {} -- restored first: LoadSavedVariablesFirst
 local db = BattleTextDB
 
--- Claude's choices, and Parting's for the mana rows Claude has none of.
-local DEFAULTS = { manaGains = true, alertWindfury = true, alertLowHealth = false, alertLowMana = true,
-    alertClearcasting = true, alertReady = true }
+-- Claude's choices, and Parting's for the mana rows Claude has none of. 1.1.0
+-- brings back what MSBT lets a player choose (the user, 2026-11-29), each at the
+-- look 1.0 had; the cooldown notices are new and wait to be turned on.
+BT.DEFAULTS = { enabled = true, minimap = true,
+    size = 20, speed = 75, font = "INTER", icons = true,
+    inDamage = true, inMisses = true, inHeals = true, outDamage = true, outMisses = true, outHeals = true,
+    minimum = 0, merge = true,
+    auras = true, combat = true, power = true, combo = true, progress = true, honor = true, kills = true,
+    manaGains = true, alertWindfury = true, alertLowHealth = false, alertLowMana = true,
+    alertClearcasting = true, alertReady = true, alertCooldowns = false }
+-- Kept beside the page's keys: the areas' places and the minimap button's angle.
+local OWNED = { areas = "table", minimapAngle = "number" }
 -- The three areas: x and y of their bottom from the screen's centre (the places
 -- Claude dragged them to, the same on both accounts), height, the side the text
 -- keeps to, the handle's label.
@@ -22,13 +31,12 @@ BT.PLACES = {
 
 -- Fill the defaults now (the features start before the window registers the page),
 -- and clear every saved key and place nothing owns (KNOWN_PATTERNS KP-64).
-for key in pairs(db) do
-    if DEFAULTS[key] == nil and key ~= "areas" then db[key] = nil end
+for key, value in pairs(db) do
+    if BT.DEFAULTS[key] == nil and type(value) ~= OWNED[key] then db[key] = nil end
 end
-for key, value in pairs(DEFAULTS) do
-    if type(db[key]) ~= "boolean" then db[key] = value end
+for key, value in pairs(BT.DEFAULTS) do
+    if type(db[key]) ~= type(value) then db[key] = value end
 end
-if type(db.areas) ~= "table" then db.areas = nil end
 for name, at in pairs(db.areas or {}) do
     if not BT.PLACES[name] or type(at) ~= "table" or type(at.x) ~= "number" or type(at.y) ~= "number" then
         db.areas[name] = nil
@@ -109,42 +117,7 @@ function BT.Move()
     mover:Show()
 end
 
--- The page. A switch's change runs BT.apply[key] (Notices.lua) where events depend on it.
+-- What a page row runs when its value changes: BT.apply[key](). Page.lua names the rows.
 BT.apply = {}
-local function HasMana() return BT.hasMana end
-local function Clearcasts() return BT.class == "MAGE" or BT.class == "SHAMAN" end
-local function KnowsReady() return BT.readyKnown end
-local category
-SettingsRegistrar:AddRegistrant(function()
-    local layout
-    category, layout = Settings.RegisterVerticalLayoutCategory("BattleText")
-    local function Header(text, shown)
-        local row = CreateSettingsListSectionHeaderInitializer(text)
-        if shown then row:AddShownPredicate(shown) end
-        layout:AddInitializer(row)
-    end
-    local function Switch(key, label, tip, shown)
-        local setting = Settings.RegisterAddOnSetting(category, "BattleText_" .. key, key, db,
-            Settings.VarType.Boolean, label, DEFAULTS[key])
-        if BT.apply[key] then setting:SetValueChangedCallback(BT.apply[key]) end
-        local row = Settings.CreateCheckbox(category, setting, tip)
-        if shown then row:AddShownPredicate(shown) end
-    end
-    Header("Text")
-    layout:AddInitializer(CreateSettingsButtonInitializer("Move text areas", "Move", BT.Move,
-        "A handle on each area: drag it to move the area, right-click it to put it back. Escape or Done hides them.", true))
-    Header("Mana", HasMana)
-    Switch("manaGains", "All mana gains", "Every rise of your mana shows, from any source. Spell mana gains are then left out, so none shows twice.", HasMana)
-    Header("Alerts")
-    Switch("alertWindfury", "Windfury!", "When Windfury Totem lands on you, in place of its own line.")
-    Switch("alertLowHealth", "Low Health!", "When your health falls below 40%.")
-    Switch("alertLowMana", "Low Mana!", "When your mana falls below 35%.", HasMana)
-    Switch("alertClearcasting", "Clearcasting!", "When Clearcasting lands on you, in place of its own line.", Clearcasts)
-    Switch("alertReady", "Ready alerts", "Riposte!, Overpower!, Execute! and the like, the moment the spell can be used on your target. Only for spells you know.", KnowsReady)
-    Settings.RegisterAddOnCategory(category)
-end)
 
-SLASH_BATTLETEXT1 = "/bt"
-SlashCmdList.BATTLETEXT = function()
-    if category then Settings.OpenToCategory(category:GetID()) end
-end
+function BT.Print(text) DEFAULT_CHAT_FRAME:AddMessage("|cffff9e38BattleText|r " .. text) end

@@ -1,6 +1,7 @@
 -- Notices: combat state, combo points, XP, reputation, honor and skill-ups, and
 -- the alerts that read your health, mana and spells. Unit events are registered
--- only while a switch needs them.
+-- only while a switch needs them, and nothing but login and the spellbook while
+-- BattleText is off.
 local _, BT = ...
 local db = BattleTextDB
 local KINDS = BT.kinds
@@ -67,7 +68,7 @@ local lastMana, manaArmed, healthArmed
 on.UNIT_POWER_UPDATE = function(_, power)
     if power ~= "MANA" then return end
     local mana, max = UnitPower("player", 0), UnitPowerMax("player", 0)
-    if db.manaGains and mana > lastMana then BT.Notice(KINDS.POWER_GAIN, mana - lastMana .. " Mana") end
+    if db.manaGains and mana > lastMana then BT.Notice(KINDS.MANA_GAIN, mana - lastMana .. " Mana") end
     lastMana = mana
     if db.alertLowMana and max > 0 then
         local low = mana < max * LOW_MANA
@@ -85,19 +86,26 @@ on.UNIT_HEALTH = function()
 end
 
 local function Units()
-    if BT.hasMana and (db.manaGains or db.alertLowMana) then
+    if db.enabled and BT.hasMana and (db.manaGains or db.alertLowMana) then
         lastMana = UnitPower("player", 0)
         manaArmed = lastMana >= UnitPowerMax("player", 0) * LOW_MANA
         frame:RegisterUnitEvent("UNIT_POWER_UPDATE", "player")
     else
         frame:UnregisterEvent("UNIT_POWER_UPDATE")
     end
-    if db.alertLowHealth then
+    if db.enabled and db.alertLowHealth then
         healthArmed = UnitHealth("player") >= UnitHealthMax("player") * LOW_HEALTH
         frame:RegisterUnitEvent("UNIT_HEALTH", "player")
     else
         frame:UnregisterEvent("UNIT_HEALTH")
     end
+end
+
+-- Seconds left on the spell's own cooldown; the global cooldown does not count.
+local function CooldownLeft(id)
+    local cd = C_Spell.GetSpellCooldown(id)
+    if not cd or cd.duration == 0 or cd.isOnGCD then return 0 end
+    return cd.startTime + cd.duration - GetTime()
 end
 
 -- Ready alerts: the spell record says when the window is open
@@ -115,17 +123,11 @@ local function Ready()
         known[name] = select(10, GetSpellInfo(name))
         BT.readyKnown = BT.readyKnown or known[name] ~= nil
     end
-    if BT.readyKnown and db.alertReady then
+    if db.enabled and BT.readyKnown and db.alertReady then
         frame:RegisterEvent("SPELL_UPDATE_USABLE")
     else
         frame:UnregisterEvent("SPELL_UPDATE_USABLE")
     end
-end
--- Seconds left on the spell's own cooldown; the global cooldown does not count.
-local function CooldownLeft(id)
-    local cd = C_Spell.GetSpellCooldown(id)
-    if not cd or cd.duration == 0 or cd.isOnGCD then return 0 end
-    return cd.startTime + cd.duration - GetTime()
 end
 on.SPELLS_CHANGED = Ready
 on.SPELL_UPDATE_USABLE = function()
@@ -151,24 +153,103 @@ end
 -- C_Timer swallows a callback's errors (C_Timer.After), so the check runs under the error handler.
 Recheck = function()
     cooling = false
-    if BT.readyKnown and db.alertReady then xpcall(on.SPELL_UPDATE_USABLE, geterrorhandler()) end
+    if db.enabled and BT.readyKnown and db.alertReady then xpcall(on.SPELL_UPDATE_USABLE, geterrorhandler()) end
 end
 
-BT.apply.manaGains, BT.apply.alertLowMana, BT.apply.alertLowHealth, BT.apply.alertReady = Units, Units, Units, Ready
+-- Cooldown notices (MSBT's; the user's choice 2026-11-29, off until turned on): a
+-- spell you cast whose base cooldown is 3 s or more (### GetSpellBaseCooldown)
+-- says "<Spell> ready!" when its cooldown ends. A cooldown that starts later
+-- (Stealth's, when you leave stealth) is waited for; one that ends early
+-- (Preparation) shows at once. One timer, for the soonest end; none while off.
+local MIN_COOLDOWN = 3
+local cast, due, armed = {}, {}, nil -- cast: its cooldown not seen yet; due: spell ID -> its end; the timer's time
+local Due
+local function Arm()
+    local soonest
+    for _, ends in pairs(due) do
+        if not soonest or ends < soonest then soonest = ends end
+    end
+    if soonest and (not armed or soonest < armed) then
+        armed = soonest
+        C_Timer.After(math.max(0, soonest - GetTime()), Due)
+    end
+end
+local function See()
+    local now = GetTime()
+    for id in pairs(cast) do
+        local left = CooldownLeft(id)
+        if left > 0 then cast[id], due[id] = nil, now + left end
+    end
+    for id in pairs(due) do
+        local left = CooldownLeft(id)
+        if left > 0 then
+            due[id] = now + left
+        else
+            due[id] = nil
+            local name, _, icon = GetSpellInfo(id)
+            if name then BT.Notice(KINDS.COOLDOWN, nil, name, nil, icon) end
+        end
+    end
+    Arm()
+end
+-- C_Timer swallows a callback's errors (C_Timer.After), so the check runs under the error handler.
+Due = function()
+    armed = nil
+    xpcall(See, geterrorhandler())
+end
+on.UNIT_SPELLCAST_SUCCEEDED = function(_, _, id)
+    local base = id and GetSpellBaseCooldown(id)
+    if base and base >= MIN_COOLDOWN * 1000 and not due[id] then
+        cast[id] = true
+        See()
+    end
+end
+on.SPELL_UPDATE_COOLDOWN = function() See() end
+local function Cooldowns()
+    if db.enabled and db.alertCooldowns then
+        frame:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
+        frame:RegisterEvent("SPELL_UPDATE_COOLDOWN")
+    else
+        frame:UnregisterEvent("UNIT_SPELLCAST_SUCCEEDED")
+        frame:UnregisterEvent("SPELL_UPDATE_COOLDOWN")
+        table.wipe(cast)
+        table.wipe(due)
+    end
+end
 
 on.PLAYER_LOGIN = function()
     local _, class = UnitClass("player")
     BT.class, BT.hasMana = class, class ~= "WARRIOR" and class ~= "ROGUE"
     Units()
     Ready()
+    Cooldowns()
 end
 on.PLAYER_ENTERING_WORLD = function()
     ReadXP()
     if lastMana then lastMana = UnitPower("player", 0) end
 end
 
-for event in pairs(on) do
-    if event ~= "UNIT_POWER_UPDATE" and event ~= "UNIT_HEALTH" and event ~= "SPELL_UPDATE_USABLE" then
-        frame:RegisterEvent(event)
+-- Login and the spellbook always (the page's rows ask BT.class, BT.hasMana and
+-- BT.readyKnown); the rest of the notices while BattleText is on; the unit and
+-- spell events only while their switch is on (Units, Ready, Cooldowns).
+local ALWAYS = { PLAYER_LOGIN = true, PLAYER_ENTERING_WORLD = true, SPELLS_CHANGED = true }
+local BY_SWITCH = { UNIT_POWER_UPDATE = true, UNIT_HEALTH = true, SPELL_UPDATE_USABLE = true,
+    UNIT_SPELLCAST_SUCCEEDED = true, SPELL_UPDATE_COOLDOWN = true }
+local function Register()
+    for event in pairs(on) do
+        if ALWAYS[event] or db.enabled and not BY_SWITCH[event] then frame:RegisterEvent(event)
+        elseif not BY_SWITCH[event] then frame:UnregisterEvent(event) end
     end
+end
+Register()
+
+BT.apply.manaGains, BT.apply.alertLowMana, BT.apply.alertLowHealth = Units, Units, Units
+BT.apply.alertReady, BT.apply.alertCooldowns = Ready, Cooldowns
+function BT.apply.enabled()
+    BT.Listen()
+    Register()
+    Units()
+    Ready()
+    Cooldowns()
+    if not db.enabled then BT.Reset() end
 end
