@@ -48,18 +48,22 @@ local function Pattern(format)
 end
 local HONOR_KILL, HONOR_AWARD = Pattern(COMBATLOG_HONORGAIN), Pattern(COMBATLOG_HONORAWARD)
 local SKILL_UP = Pattern(SKILL_RANK_UP)
--- GAP: no event carries an honor gain. A DLL should fire one with the amount (and
--- the victim's GUID), or give a getter inside the chat event.
+-- GAP: no event of its own carries an honor gain. The engine's COMBAT_TEXT_UPDATE
+-- has it ("HONOR_GAINED", amount: Blizzard_CombatText.lua:233), but fires for every
+-- hit, heal and aura of yours too (47 kinds), so BattleText would wake for each to
+-- catch a rare one; the chat line comes only with honor. A DLL should fire
+-- HONOR_GAINED(amount, victimGUID) alone, or give a getter inside the chat event.
 on.CHAT_MSG_COMBAT_HONOR_GAIN = function(text)
     local _, _, honor = string.match(text or "", HONOR_KILL)
     honor = honor or string.match(text or "", HONOR_AWARD)
-    if honor then BT.Notice(KINDS.HONOR, honor) end
+    if honor then BT.Notice(KINDS.HONOR, tonumber(honor)) end
 end
--- GAP: no event carries a skill-up. A DLL should fire SKILL_RANK_CHANGED(skillLineID,
+-- GAP: no event carries a skill-up (SKILL_LINES_CHANGED names no skill, so each
+-- would mean reading every line). A DLL should fire SKILL_RANK_CHANGED(skillLineID,
 -- newRank), or give a getter inside the chat event.
 on.CHAT_MSG_SKILL = function(text)
     local skill, rank = string.match(text or "", SKILL_UP)
-    if skill then BT.Notice(KINDS.SKILL, rank, skill) end
+    if skill then BT.Notice(KINDS.SKILL, tonumber(rank), skill) end
 end
 
 -- Mana (in every form: UnitPower with type 0) and health; an alert shows when the
@@ -68,7 +72,7 @@ local lastMana, manaArmed, healthArmed
 on.UNIT_POWER_UPDATE = function(_, power)
     if power ~= "MANA" then return end
     local mana, max = UnitPower("player", 0), UnitPowerMax("player", 0)
-    if db.manaGains and mana > lastMana then BT.Notice(KINDS.MANA_GAIN, mana - lastMana .. " Mana") end
+    if db.manaGains and mana > lastMana then BT.Notice(KINDS.MANA_GAIN, mana - lastMana) end
     lastMana = mana
     if db.alertLowMana and max > 0 then
         local low = mana < max * LOW_MANA
@@ -134,17 +138,17 @@ on.SPELLS_CHANGED = Ready
 on.SPELL_UPDATE_USABLE = function()
     local target = UnitGUID("target")
     for _, name in ipairs(READY) do
-        if known[name] then
-            local ready, comboTarget = C_Spell.IsSpellReactiveReady(name)
+        local id = known[name]
+        if id then
+            local ready, comboTarget = C_Spell.IsSpellReactiveReady(id)
             ready = ready and (comboTarget == nil or comboTarget == target) or false
             if ready and not open[name] then
-                local left = CooldownLeft(known[name])
+                local left = CooldownLeft(id)
                 if left > 0 then
                     ready = false
                     if not cooling then cooling = true; C_Timer.After(left, Recheck) end
                 else
-                    local _, _, icon = GetSpellInfo(name)
-                    BT.Notice(KINDS.READY, nil, name, nil, icon)
+                    BT.Notice(KINDS.READY, nil, name, nil, C_Spell.GetSpellTexture(id))
                 end
             end
             open[name] = ready

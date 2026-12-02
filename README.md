@@ -53,6 +53,7 @@ The game's own damage numbers are the game's "Show damage" setting.
 
 ClassicAPI only: the combat log (`COMBAT_LOG_EVENT`,
 `CombatLogGetCurrentEventInfo`, `CombatLogAddFilter`), animation groups,
+`SetFormattedText` (the game writes each line's numbers),
 `C_Spell.IsSpellReactiveReady`, `C_Spell.GetSpellCooldown`,
 `C_Spell.GetSpellTexture`, `GetSpellBaseCooldown`, `UNIT_SPELLCAST_SUCCEEDED`,
 `MenuUtil`,

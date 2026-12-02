@@ -23,10 +23,39 @@ local SCHOOL = { [2] = "|cffF6F99E", [4] = "|cffFF4444", [8] = "|cff44FF44", [16
     [32] = "|cff6600CC", [64] = "|cffCC66FF" }
 local SCHOOL_RGB = { [4] = { 1, 0.27, 0.27 }, [8] = { 0.27, 1, 0.27 }, [16] = { 0.27, 0.53, 1 },
     [32] = { 0.4, 0, 0.8 }, [64] = { 0.8, 0.4, 1 } }
--- The trailers: the client's own strings (GlobalStrings), the old colours.
-local PARTIAL = { ABSORB = "|cffFAFA00" .. ABSORB_TRAILER .. "|r", BLOCK = "|cff7F00FF" .. BLOCK_TRAILER .. "|r",
+-- A line's tail: how many merged (1 to 3), or a partial hit's trailer, the client's
+-- own strings (GlobalStrings) in the old colours. Each takes up to two numbers.
+local TAILS = { " [%d Hits]", " [%d Hits, 1 Crit]", " [%d Hits, %d Crits]",
+    ABSORB = "|cffFAFA00" .. ABSORB_TRAILER .. "|r", BLOCK = "|cff7F00FF" .. BLOCK_TRAILER .. "|r",
     RESIST = "|cff81007F" .. RESIST_TRAILER .. "|r", CRUSHING = "|cff7D0000" .. CRUSHING_TRAILER .. "|r",
     GLANCING = "|cffFA0000" .. GLANCING_TRAILER .. "|r", OVERHEAL = "|cff00B47F <%d>|r" }
+local TAIL_KEY = { 1, 2, 3, ABSORB = 4, BLOCK = 5, RESIST = 6, CRUSHING = 7, GLANCING = 8, OVERHEAL = 9 }
+
+-- A line's text is one format the engine fills (fontstring:SetFormattedText), so a
+-- line makes no string but its own text. In a kind's text %a is the amount (a
+-- number, in its school's colour), %s the spell and %n " (name)". A format is made
+-- once per kind, colour, name and tail. It takes three values in the order its text
+-- names them, then the tail's two; a value it leaves out goes to "%.0s", which
+-- writes nothing.
+local formats, values = {}, { ["-"] = "" }
+local function Format(kind, school, named, tail)
+    local key = (school or 0) * 32 + (tail and TAIL_KEY[tail] or 0) * 2 + (named and 1 or 0)
+    local made = formats[kind]
+    if not made then made = {}; formats[kind] = made end
+    local f = made[key]
+    if f then return f end
+    f = {}
+    local text = string.gsub(kind.text, "%%(%a)", function(slot)
+        if slot == "n" and not named then return "" end
+        f[#f + 1] = slot
+        if slot == "a" then return SCHOOL[school] and SCHOOL[school] .. "%d|r" or "%d" end
+        return slot == "n" and " (%s)" or "%s"
+    end)
+    for i = #f + 1, 3 do f[i] = "-"; text = text .. "%.0s" end
+    f.text = text .. (tail and TAILS[tail] or "")
+    made[key] = f
+    return f
+end
 
 local function Release(line)
     line.busy = nil
@@ -122,21 +151,22 @@ local function Popped(area)
     local line = area.crits[slot] or NewLine(area, true)
     area.crits[slot] = line
     if line.busy then line.group:Stop(); Release(line) end
+    -- area.at: the line last given each place; it holds it while it shows there.
     for _, place in ipairs(PLACES) do
-        local taken = false
-        for i = 1, LINES do
-            local other = area.crits[i]
-            if other and other.busy and other.place == place then taken = true; break end
+        local holder = area.at[place]
+        if not (holder and holder.busy and holder.place == place) then
+            line.place, area.at[place] = place, line
+            break
         end
-        if not taken then line.place = place; break end
     end
     Anchor(area, line, area.height / 2 + line.place * STEP * db.size / 20)
     return line
 end
 
--- Shows one line. A crit pops and shakes; a kind marked pop only pops. The
--- kinds' sizes are for text size 20; the page's size scales them all.
-function BT.Draw(kind, text, icon, crit, school)
+-- Shows one line: the kind's text with the amount, spell and name, and a tail (a
+-- key of TAILS and its numbers). A crit pops and shakes; a kind marked pop only
+-- pops. The kinds' sizes are for text size 20; the page's size scales them all.
+function BT.Draw(kind, icon, crit, school, amount, spell, name, tail, x1, x2)
     local area = BT.areas[kind.area]
     local pop = crit or kind.pop
     local size = math.floor((crit and kind.critSize or kind.size) * db.size / 20 + 0.5)
@@ -148,7 +178,9 @@ function BT.Draw(kind, text, icon, crit, school)
     end
     local rgb = SCHOOL_RGB[school]
     if rgb then line.text:SetTextColor(rgb[1], rgb[2], rgb[3]) else line.text:SetTextColor(kind.r, kind.g, kind.b) end
-    line.text:SetText(text)
+    local f = Format(kind, school, name ~= nil, tail)
+    values.a, values.s, values.n = amount or 0, spell or "", name
+    line.text:SetFormattedText(f.text, values[f[1]], values[f[2]], values[f[3]], x1, x2)
     if icon and db.icons then
         local width = size * (kind.iconScale or 1)
         line.icon:SetTexture(icon)
@@ -166,14 +198,6 @@ function BT.Draw(kind, text, icon, crit, school)
     if crit then line.shake:Play() end
 end
 
--- A line's text in one pass: %a the amount, %s the spell, %n " (name)" or nothing.
--- One table replacement (### string.gsub replacements), no closure.
-local fill = {}
-function BT.Text(template, amount, spell, name)
-    fill.a, fill.s, fill.n = amount or "", spell or "", name and " (" .. name .. ")" or ""
-    return (string.gsub(template, "%%(%a)", fill))
-end
-
 -- A kind whose row is off (Combat.lua gives each its key), or every kind while
 -- BattleText is off, shows nothing.
 local function Off(kind) return not db.enabled or kind.key and not db[kind.key] end
@@ -181,7 +205,7 @@ local function Off(kind) return not db.enabled or kind.key and not db[kind.key] 
 -- A notice shows at once.
 function BT.Notice(kind, amount, spell, name, icon)
     if Off(kind) then return end
-    BT.Draw(kind, BT.Text(kind.text, amount, spell, name), icon)
+    BT.Draw(kind, icon, nil, nil, amount, spell, name)
 end
 
 -- Class colours by GUID, made once per class from the interface's own colours.
@@ -210,18 +234,17 @@ local function Like(a, b)
     return a.name ~= nil and a.name == b.name
 end
 
+-- The other unit's name is looked up only for a kind whose text shows it (%n).
 local function Show(e)
-    local amount = e.amount
-    if amount and SCHOOL[e.school] then amount = SCHOOL[e.school] .. amount .. "|r" end
-    local text = BT.Text(e.kind.text, amount, e.spell, Named(e.name, e.guid))
+    local kind, tail, x1, x2 = e.kind
     if e.count > 1 then
-        local crits = e.crits > 1 and ", " .. e.crits .. " Crits" or e.crits == 1 and ", 1 Crit" or ""
-        text = text .. " [" .. e.count .. " Hits" .. crits .. "]"
+        tail, x1, x2 = e.crits > 1 and 3 or e.crits == 1 and 2 or 1, e.count, e.crits
     elseif e.partial then
-        text = text .. string.format(PARTIAL[e.partial], e.partialAmount or 0)
+        tail, x1 = e.partial, e.partialAmount or 0
     end
     local icon = e.spellID and e.spellID ~= 0 and C_Spell.GetSpellTexture(e.spellID) or nil
-    BT.Draw(e.kind, text, icon, e.count == 1 and e.crit, e.school)
+    local name = kind.named and Named(e.name, e.guid) or nil
+    BT.Draw(kind, icon, e.count == 1 and e.crit, e.school, e.amount, e.spell, name, tail, x1, x2)
 end
 
 local function Work()
@@ -305,8 +328,6 @@ local TEST = {
 function BT.Test()
     if not db.enabled then return end
     for _, t in ipairs(TEST) do
-        local kind = BT.kinds[t[1]]
-        local amount = t[7] and t[2] and SCHOOL[t[7]] .. t[2] .. "|r" or t[2]
-        BT.Draw(kind, BT.Text(kind.text, amount, t[3], t[4]), t[5], t[6], t[7])
+        BT.Draw(BT.kinds[t[1]], t[5], t[6], t[7], t[2], t[3], t[4])
     end
 end

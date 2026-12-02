@@ -62,7 +62,7 @@ for name, home in pairs(BT.PLACES) do
     frame:SetWidth(24)
     frame:SetHeight(24)
     frame:SetFrameStrata("HIGH")
-    BT.areas[name] = { frame = frame, height = home[3], point = home[4], lines = {}, crits = {}, nextLine = 1, nextCrit = 1 }
+    BT.areas[name] = { frame = frame, height = home[3], point = home[4], lines = {}, crits = {}, at = {}, nextLine = 1, nextCrit = 1 }
     Place(name)
 end
 

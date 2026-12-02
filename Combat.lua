@@ -4,12 +4,14 @@
 local _, BT = ...
 local db = BattleTextDB
 
--- The kinds of line: area, text, colour, size, crit size, whether it pops.
--- The old defaults (BattleText 2.4.3 Defaults.lua), without the pet rows.
+-- The kinds of line: area, text, colour, size, crit size, whether it pops, and
+-- whether the text names the other unit (%n). The old defaults (BattleText 2.4.3
+-- Defaults.lua), without the pet rows. %a is always a number (Display.lua).
 local I, O, N = "Incoming", "Outgoing", "Notification"
 local MINUS = "|cffff0000-|r"
 local function K(area, text, r, g, b, size, critSize, pop)
-    return { area = area, text = text, r = r, g = g, b = b, size = size or 20, critSize = critSize or 26, pop = pop }
+    return { area = area, text = text, r = r, g = g, b = b, size = size or 20, critSize = critSize or 26, pop = pop,
+        named = string.find(text, "%n", 1, true) ~= nil }
 end
 local SWORDS = "Interface\\Icons\\Ability_DualWield"
 BT.kinds = {
@@ -37,8 +39,8 @@ BT.kinds = {
     BUFF = K(N, "[%s]", 0.698, 0.698, 0), BUFF_STACK = K(N, "[%s %a]", 0.698, 0.698, 0),
     BUFF_FADE = K(N, "-[%s]", 0.698, 0.698, 0),
     COMBAT_ENTER = K(N, "+Combat", 1, 0.25, 0.25), COMBAT_LEAVE = K(N, "-Combat", 0.25, 1, 0.25),
-    POWER_GAIN = K(N, "+%a", 0.31, 0.31, 0.878), POWER_LOSS = K(N, MINUS .. "%a", 0.757, 0.271, 0.824),
-    MANA_GAIN = K(N, "+%a", 0.31, 0.31, 0.878),
+    POWER_GAIN = K(N, "+%a %s", 0.31, 0.31, 0.878), POWER_LOSS = K(N, MINUS .. "%a %s", 0.757, 0.271, 0.824),
+    MANA_GAIN = K(N, "+%a Mana", 0.31, 0.31, 0.878),
     CP = K(N, "%a CP", 1, 0.502, 0), CP_FULL = K(N, "%a CP Finish It!", 1, 0.502, 0),
     HONOR = K(N, "+%a Honor", 0.502, 0.502, 0.698), SKILL = K(N, "%s: %a", 0.333, 0.333, 1),
     REP_GAIN = K(N, "+%a Reputation%n", 0.502, 0.502, 0.698), REP_LOSS = K(N, MINUS .. "%a Reputation%n", 0.502, 0.502, 0.698),
@@ -92,12 +94,18 @@ local POWER = { [0] = "Mana", [1] = "Rage", [3] = "Energy" }
 -- UNVERIFIED: test in game, that "Vigor" is the rogue talent's aura (14983): /run print(GetSpellInfo(14983))
 local HIDDEN = { "Strength of Earth", "Stoneskin", "Healing Stream", "Mana Spring", "Lightning Shield",
     "Judgement of Wisdom", "Vigor" }
+local hidden = {} -- spell name -> whether it is hidden, worked out at its first line
 local function Hidden(spell)
     if not spell then return false end
-    for i = 1, #HIDDEN do
-        if string.find(spell, HIDDEN[i], 1, true) then return true end
+    local found = hidden[spell]
+    if found == nil then
+        found = false
+        for i = 1, #HIDDEN do
+            if string.find(spell, HIDDEN[i], 1, true) then found = true; break end
+        end
+        hidden[spell] = found
     end
-    return false
+    return found
 end
 
 -- Alerts that replace their aura's line. UNVERIFIED: test in game, the aura names
@@ -180,14 +188,14 @@ handlers.SPELL_HEAL, handlers.SPELL_PERIODIC_HEAL = Heal, Heal
 local function Energize()
     local power = dstGUID == me and POWER[tonumber(v5)]
     if not power or Hidden(v2) or (power == "Mana" and BT.hasMana and db.manaGains) then return end
-    BT.Notice(KINDS.POWER_GAIN, (v4 or 0) .. " " .. power, v2, nil, v1 and C_Spell.GetSpellTexture(v1))
+    BT.Notice(KINDS.POWER_GAIN, v4 or 0, power, nil, v1 and C_Spell.GetSpellTexture(v1))
 end
 handlers.SPELL_ENERGIZE, handlers.SPELL_PERIODIC_ENERGIZE = Energize, Energize
 -- Power taken from you.
 local function Drain()
     local power = dstGUID == me and POWER[tonumber(v5)]
     if not power or (v4 or 0) <= 0 or Hidden(v2) then return end
-    BT.Notice(KINDS.POWER_LOSS, v4 .. " " .. power, v2, nil, v1 and C_Spell.GetSpellTexture(v1))
+    BT.Notice(KINDS.POWER_LOSS, v4, power, nil, v1 and C_Spell.GetSpellTexture(v1))
 end
 handlers.SPELL_DRAIN, handlers.SPELL_PERIODIC_DRAIN, handlers.SPELL_LEECH, handlers.SPELL_PERIODIC_LEECH = Drain, Drain, Drain, Drain
 
