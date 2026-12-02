@@ -102,8 +102,9 @@ local function Units()
 end
 
 -- Seconds left on the spell's own cooldown; the global cooldown does not count.
+local cooldown = {} -- filled at each read (### C_Spell.GetSpellCooldown)
 local function CooldownLeft(id)
-    local cd = C_Spell.GetSpellCooldown(id)
+    local cd = C_Spell.GetSpellCooldown(id, cooldown)
     if not cd or cd.duration == 0 or cd.isOnGCD then return 0 end
     return cd.startTime + cd.duration - GetTime()
 end
