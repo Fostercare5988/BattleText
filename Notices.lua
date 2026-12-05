@@ -155,10 +155,9 @@ on.SPELL_UPDATE_USABLE = function()
         end
     end
 end
--- C_Timer swallows a callback's errors (C_Timer.After), so the check runs under the error handler.
 Recheck = function()
     cooling = false
-    if db.enabled and BT.readyKnown and db.alertReady then xpcall(on.SPELL_UPDATE_USABLE, geterrorhandler()) end
+    if db.enabled and BT.readyKnown and db.alertReady then on.SPELL_UPDATE_USABLE() end
 end
 
 -- Cooldown notices (MSBT's; the user's choice 2026-11-29, off until turned on): a
@@ -197,10 +196,9 @@ local function See()
     end
     Arm()
 end
--- C_Timer swallows a callback's errors (C_Timer.After), so the check runs under the error handler.
 Due = function()
     armed = nil
-    xpcall(See, geterrorhandler())
+    See()
 end
 on.UNIT_SPELLCAST_SUCCEEDED = function(_, _, id)
     local base = id and GetSpellBaseCooldown(id)

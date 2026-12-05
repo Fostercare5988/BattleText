@@ -247,11 +247,11 @@ local function Show(e)
     BT.Draw(kind, icon, e.count == 1 and e.crit, e.school, e.amount, e.spell, name, tail, x1, x2)
 end
 
-local function Work()
-    for i = 1, count do
+local function Work(n)
+    for i = 1, n do
         local e = queue[i]
         if not e.gone then
-            for j = i + 1, count do
+            for j = i + 1, n do
                 local o = queue[j]
                 if not o.gone and Like(e, o) then
                     if e.spell and (e.guid ~= o.guid or e.name ~= o.name) then e.name, e.guid = "Multiple", nil end
@@ -264,20 +264,21 @@ local function Work()
     end
 end
 
-local function Clear()
-    for i = 1, count do
+local function Clear(n)
+    for i = 1, n do
         local e = queue[i]
         e.gone, queue[i] = nil, nil
         spare[#spare + 1] = e
     end
-    count = 0
 end
 
--- C_Timer swallows a callback's errors (C_Timer.After), so the work runs under the error handler.
+-- The count is taken first: a line that fails to draw is not drawn again.
 local function Flush()
     waiting = false
-    xpcall(Work, geterrorhandler())
-    Clear()
+    local n = count
+    count = 0
+    Work(n)
+    Clear(n)
 end
 
 -- A hit, heal or miss: like ones merge in a 0.3 s window, or each shows at once
@@ -312,7 +313,8 @@ function BT.Reset()
             if area.crits[i] then Release(area.crits[i]) end
         end
     end
-    Clear()
+    Clear(count)
+    count = 0
 end
 local frame = CreateFrame("Frame")
 frame:RegisterEvent("PLAYER_ENTERING_WORLD")
