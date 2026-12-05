@@ -42,8 +42,14 @@ BT.Icon = Icon
 local TAILS = { " [%d Hits]", " [%d Hits, 1 Crit]", " [%d Hits, %d Crits]",
     ABSORB = "|cffFAFA00" .. ABSORB_TRAILER .. "|r", BLOCK = "|cff7F00FF" .. BLOCK_TRAILER .. "|r",
     RESIST = "|cff81007F" .. RESIST_TRAILER .. "|r", CRUSHING = "|cff7D0000" .. CRUSHING_TRAILER .. "|r",
-    GLANCING = "|cffFA0000" .. GLANCING_TRAILER .. "|r", OVERHEAL = "|cff00B47F <%d>|r" }
-local TAIL_KEY = { 1, 2, 3, ABSORB = 4, BLOCK = 5, RESIST = 6, CRUSHING = 7, GLANCING = 8, OVERHEAL = 9 }
+    GLANCING = "|cffFA0000" .. GLANCING_TRAILER .. "|r", OVERHEAL = "|cff00B47F <%d>|r",
+    OVERKILL = "|cffFF6060 (%d overkill)|r" }
+local TAIL_KEY = { 1, 2, 3, ABSORB = 4, BLOCK = 5, RESIST = 6, CRUSHING = 7, GLANCING = 8, OVERHEAL = 9, OVERKILL = 10 }
+-- Each partial trailer's switch (the Lines page); overkill has its own row.
+local TAIL_ON = { ABSORB = "tailAbsorb", BLOCK = "tailBlock", RESIST = "tailResist", CRUSHING = "tailCrushing",
+    GLANCING = "tailGlancing", OVERHEAL = "tailOverheal", OVERKILL = "overkill" }
+-- The page's number styles: the amount written by the game's own helpers (API.md).
+local NUMBERS = { group = BreakUpLargeNumbers, short = AbbreviateNumbers }
 
 -- A line's text is one format the engine fills (fontstring:SetFormattedText), so a
 -- line makes no string but its own text. In a kind's text %a is the amount (a
@@ -52,8 +58,8 @@ local TAIL_KEY = { 1, 2, 3, ABSORB = 4, BLOCK = 5, RESIST = 6, CRUSHING = 7, GLA
 -- names them, then the tail's two; a value it leaves out goes to "%.0s", which
 -- writes nothing.
 local formats, values = {}, { ["-"] = "" }
-local function Format(kind, school, named, tail)
-    local key = (school or 0) * 32 + (tail and TAIL_KEY[tail] or 0) * 2 + (named and 1 or 0)
+local function Format(kind, school, named, tail, text)
+    local key = (text and 8192 or 0) + (school or 0) * 32 + (tail and TAIL_KEY[tail] or 0) * 2 + (named and 1 or 0)
     local made = formats[kind]
     if not made then made = {}; formats[kind] = made end
     local f = made[key]
@@ -62,7 +68,10 @@ local function Format(kind, school, named, tail)
     local text = string.gsub(kind.text, "%%(%a)", function(slot)
         if slot == "n" and not named then return "" end
         f[#f + 1] = slot
-        if slot == "a" then return SCHOOL[school] and SCHOOL[school] .. "%d|r" or "%d" end
+        if slot == "a" then
+            local a = text and "%s" or "%d"
+            return SCHOOL[school] and SCHOOL[school] .. a .. "|r" or a
+        end
         return slot == "n" and " (%s)" or "%s"
     end)
     for i = #f + 1, 3 do f[i] = "-"; text = text .. "%.0s" end
@@ -192,8 +201,9 @@ function BT.Draw(kind, icon, crit, school, amount, spell, name, tail, x1, x2)
     end
     local rgb = SCHOOL_RGB[school]
     if rgb then line.text:SetTextColor(rgb[1], rgb[2], rgb[3]) else line.text:SetTextColor(kind.r, kind.g, kind.b) end
-    local f = Format(kind, school, name ~= nil, tail)
-    values.a, values.s, values.n = amount or 0, spell or "", name
+    local style = NUMBERS[db.numbers]
+    local f = Format(kind, school, name ~= nil, tail, style ~= nil)
+    values.a, values.s, values.n = style and style(amount or 0) or amount or 0, spell or "", name
     line.text:SetFormattedText(f.text, values[f[1]], values[f[2]], values[f[3]], x1, x2)
     if icon and db.icons then
         local width = size * (kind.iconScale or 1)
@@ -215,10 +225,12 @@ end
 -- A kind whose row is off (Combat.lua gives each its key), or every kind while
 -- BattleText is off, shows nothing.
 local function Off(kind) return not db.enabled or kind.key and not db[kind.key] end
+-- A number under its kind's minimum (damage, heals or power) shows nothing.
+local function Small(kind, amount) return amount and kind.min and amount < db[kind.min] end
 
 -- A notice shows at once.
 function BT.Notice(kind, amount, spell, name, icon)
-    if Off(kind) then return end
+    if Off(kind) or Small(kind, amount) then return end
     BT.Draw(kind, icon, nil, nil, amount, spell, name)
 end
 
@@ -296,9 +308,11 @@ local function Flush()
 end
 
 -- A hit, heal or miss: like ones merge in a 0.3 s window, or each shows at once
--- with Merge off. A number under the page's "Hide numbers below" shows nothing.
+-- with Merge off. A number under its kind's minimum shows nothing; a trailer
+-- whose switch is off is left out.
 function BT.Queue(kind, amount, spell, spellID, name, guid, school, crit, partial, partialAmount)
-    if Off(kind) or amount and amount < db.minimum then return end
+    if Off(kind) or Small(kind, amount) then return end
+    if partial and TAIL_ON[partial] and not db[TAIL_ON[partial]] then partial, partialAmount = nil, nil end
     local e = spare[#spare]
     if e then spare[#spare] = nil else e = {} end
     e.kind, e.amount, e.spell, e.spellID, e.name, e.guid = kind, amount, spell, spellID, name, guid

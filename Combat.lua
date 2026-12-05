@@ -69,6 +69,7 @@ for name, kind in pairs(KINDS) do
     local side, what = string.match(name, "^(%u+)_(.+)$")
     if side == "IN" or side == "OUT" then
         kind.key = string.lower(side) .. (ROW[what] or "Misses")
+        kind.min = (what == "HEAL" or what == "HOT") and "minHeals" or "minDamage"
     else
         kind.key = NOTICES[name]
     end
@@ -88,6 +89,7 @@ for _, side in ipairs({ "IN", "OUT" }) do
     end
     MISSES[side][true].DEFLECT, MISSES[side][false].DEFLECT = MISSES[side][true].PARRY, MISSES[side][false].PARRY
 end
+KINDS.POWER_GAIN.min, KINDS.POWER_LOSS.min, KINDS.MANA_GAIN.min = "minPower", "minPower", "minPower"
 local POWER = { [0] = "Mana", [1] = "Rage", [3] = "Energy" }
 
 -- The hidden spells (Filters.lua, db.filters): a line shows nothing when its spell's
@@ -147,7 +149,7 @@ local function Other()
     if srcGUID == me then return "OUT", dstName, dstGUID end
 end
 
-local function Hit(spellID, spell, amount, school, resisted, blocked, absorbed, critical, glancing, crushing, dot)
+local function Hit(spellID, spell, amount, school, resisted, blocked, absorbed, critical, glancing, crushing, dot, overkill)
     local side, name, guid = Other()
     if not side or Hidden(spell, PLACE[side], spellID, school) then return end
     if (amount or 0) == 0 and absorbed then
@@ -158,7 +160,8 @@ local function Hit(spellID, spell, amount, school, resisted, blocked, absorbed, 
     elseif glancing then partial = "GLANCING"
     elseif absorbed then partial, part = "ABSORB", absorbed
     elseif blocked then partial, part = "BLOCK", blocked
-    elseif resisted then partial, part = "RESIST", resisted end
+    elseif resisted then partial, part = "RESIST", resisted
+    elseif db.overkill and (overkill or 0) > 0 then partial, part = "OVERKILL", overkill end
     local kind = HITS[side][dot and "dot" or spell and "spell" or "melee"]
     BT.Queue(kind, amount or 0, spell, spellID, name, guid, school, critical, partial, part)
 end
@@ -171,10 +174,10 @@ local function Miss(spellID, spell, missType)
 end
 
 -- Melee: amount, overkill, school, resisted, blocked, absorbed, critical, glancing, crushing.
-handlers.SWING_DAMAGE = function() Hit(nil, nil, v1, v3, v4, v5, v6, v7, v8, v9) end
+handlers.SWING_DAMAGE = function() Hit(nil, nil, v1, v3, v4, v5, v6, v7, v8, v9, nil, v2) end
 handlers.SWING_MISSED = function() Miss(nil, nil, v1) end
 -- Spells: spellId, spellName, spellSchool, then the same.
-local function SpellHit() Hit(v1, v2, v4, v6, v7, v8, v9, v10, v11, v12, sub == "SPELL_PERIODIC_DAMAGE") end
+local function SpellHit() Hit(v1, v2, v4, v6, v7, v8, v9, v10, v11, v12, sub == "SPELL_PERIODIC_DAMAGE", v5) end
 handlers.SPELL_DAMAGE, handlers.SPELL_PERIODIC_DAMAGE, handlers.RANGE_DAMAGE, handlers.DAMAGE_SPLIT = SpellHit, SpellHit, SpellHit, SpellHit
 local function SpellMiss() Miss(v1, v2, v4) end
 handlers.SPELL_MISSED, handlers.SPELL_PERIODIC_MISSED, handlers.RANGE_MISSED = SpellMiss, SpellMiss, SpellMiss
