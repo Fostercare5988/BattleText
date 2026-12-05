@@ -24,6 +24,7 @@ BT.kinds = {
     IN_SPELL_ABSORB = K(I, "(%s) Absorb!", 1, 1, 0), IN_SPELL_IMMUNE = K(I, "(%s) Immune!", 1, 1, 0),
     IN_SPELL_REFLECT = K(I, "(%s) Reflect!", 0.502, 0, 0.502), IN_SPELL_EVADE = K(I, "(%s) Evade!", 1, 1, 0),
     IN_HEAL = K(I, "+%a%n", 0, 1, 0), IN_HOT = K(I, "+%a%n", 0, 1, 0), IN_ENV = K(I, MINUS .. "%a %s", 1, 0, 0),
+    IN_INTERRUPT = K(I, "Interrupted [%s]", 1, 0.502, 0),
 
     OUT_HIT = K(O, "%a", 1, 1, 1), OUT_SPELL = K(O, "%a", 1, 1, 0), OUT_DOT = K(O, "%a", 1, 1, 0),
     OUT_MISS = K(O, "Miss!", 0, 0, 1), OUT_DODGE = K(O, "Dodge!", 0, 0, 1), OUT_PARRY = K(O, "Parry!", 0, 0, 1),
@@ -34,6 +35,7 @@ BT.kinds = {
     OUT_SPELL_ABSORB = K(O, "(%s) Absorb!", 1, 1, 0), OUT_SPELL_IMMUNE = K(O, "(%s) Immune!", 1, 1, 0),
     OUT_SPELL_REFLECT = K(O, "(%s) Reflect!", 1, 1, 0), OUT_SPELL_EVADE = K(O, "(%s) Evade!", 1, 0.502, 0, 22),
     OUT_HEAL = K(O, "+%a", 0, 1, 0, 20, 22), OUT_HOT = K(O, "+%a", 0, 1, 0),
+    OUT_INTERRUPT = K(O, "Interrupt! [%s]", 1, 0.502, 0),
 
     DEBUFF = K(N, "[%s]", 0, 0.502, 0.502), DEBUFF_STACK = K(N, "[%s %a]", 0, 0.502, 0.502),
     BUFF = K(N, "[%s]", 0.698, 0.698, 0), BUFF_STACK = K(N, "[%s %a]", 0.698, 0.698, 0),
@@ -100,7 +102,7 @@ KINDS.POWER_GAIN.throttle, KINDS.MANA_GAIN.throttle = "throttlePower", "throttle
 -- sizes and pop are the player's to change: db.kinds[KEY] holds only what differs
 -- from the defaults above, which stay in code (BT.base).
 local ALERTS = { WINDFURY = true, CLEARCASTING = true, LOW_HEALTH = true, LOW_MANA = true, READY = true, COOLDOWN = true }
-local LABELS = { HIT = "Melee hit", SPELL = "Spell hit", DOT = "Damage over time", HEAL = "Heal", HOT = "Heal over time",
+local LABELS = { INTERRUPT = "Interrupt", HIT = "Melee hit", SPELL = "Spell hit", DOT = "Damage over time", HEAL = "Heal", HOT = "Heal over time",
     ENV = "Falling, drowning, lava", DEBUFF = "Debuff gained", DEBUFF_STACK = "Debuff stacks", BUFF = "Buff gained",
     BUFF_STACK = "Buff stacks", BUFF_FADE = "Aura faded", COMBAT_ENTER = "+Combat", COMBAT_LEAVE = "-Combat",
     POWER_GAIN = "Power gained", POWER_LOSS = "Power drained", MANA_GAIN = "Mana gained (all mana gains)",
@@ -315,6 +317,15 @@ local function Drain()
     BT.Notice(KINDS.POWER_LOSS, v4, power, nil, v1 and C_Spell.GetSpellTexture(v1))
 end
 handlers.SPELL_DRAIN, handlers.SPELL_PERIODIC_DRAIN, handlers.SPELL_LEECH, handlers.SPELL_PERIODIC_LEECH = Drain, Drain, Drain, Drain
+
+-- An interrupt: the spell that did it, then the one it stopped (extraSpellId,
+-- extraSpellName; API.md, the combat log). The line names the stopped spell.
+-- On some servers a kick that also hits (Kick, Pummel, Earth Shock) sends none.
+handlers.SPELL_INTERRUPT = function()
+    local side, name, guid = Other()
+    if not side or Hidden(v5, PLACE[side], v4, v6) then return end
+    BT.Queue(side == "IN" and KINDS.IN_INTERRUPT or KINDS.OUT_INTERRUPT, nil, v5, v4, name, guid, v6)
+end
 
 -- Your auras: auraType, then the stacks after a gain. A lost stack is no fade.
 local function Aura()
