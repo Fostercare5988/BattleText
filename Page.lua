@@ -8,8 +8,7 @@ local function HasMana() return BT.hasMana end
 local function Clearcasts() return BT.class == "MAGE" or BT.class == "SHAMAN" end
 local function KnowsReady() return BT.readyKnown end
 local function Combos() return BT.class == "ROGUE" or BT.class == "DRUID" end
-local FONT_NAMES = { { "INTER", "Inter Bold" }, { "FRIZ", "Friz Quadrata (the game's)" }, { "ARIAL", "Arial Narrow" },
-    { "MORPHEUS", "Morpheus" }, { "SKURRI", "Skurri" } }
+local FONT_NAMES = BT.FONT_NAMES
 
 local category
 function BT.Open()
@@ -87,6 +86,8 @@ SettingsRegistrar:AddRegistrant(function()
     local lines, ll = Settings.RegisterVerticalLayoutSubcategory(category, "Lines")
     Button("Each line", "Edit", function() BT.Window("lines") end, "Each kind of line on or off, its area, text, "
         .. "colour, sizes and pop. Also /bt lines.", ll, lines)
+    Button("Areas", "Edit", function() BT.Window("areas") end, "Your own areas, and each area's path, side, "
+        .. "height, speed, font, size, outline and crits. Also /bt areas.", ll, lines)
     Button("Hidden spells", "Edit", function() BT.Window("hidden") end, "Spells whose lines never show, everywhere "
         .. "or only in your hits, hits on you or notices. Also /bt filters.", ll, lines)
     Button("Spells", "Edit", function() BT.Window("spells") end, "A spell's own seconds to collect its lines, "
@@ -147,7 +148,7 @@ SettingsRegistrar:AddRegistrant(function()
     Switch(lines, "kills", "Killing blows", "Killing Blow! with the name.")
 end)
 
--- /bt opens the page; /bt on, off, test, move, lines, filters and spells do the rest.
+-- /bt opens the page; /bt on, off, test, move, lines, areas, filters and spells do the rest.
 SLASH_BATTLETEXT1 = "/bt"
 SlashCmdList.BATTLETEXT = function(msg)
     local word = string.lower((string.gsub(msg or "", "%s+", "")))
@@ -155,6 +156,7 @@ SlashCmdList.BATTLETEXT = function(msg)
     elseif word == "test" then BT.Test()
     elseif word == "move" then BT.Move()
     elseif word == "lines" then BT.Window("lines")
+    elseif word == "areas" then BT.Window("areas")
     elseif word == "filters" then BT.Window("hidden")
     elseif word == "spells" then BT.Window("spells")
     else BT.Open() end

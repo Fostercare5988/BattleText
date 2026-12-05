@@ -140,7 +140,7 @@ function BT.TextOK(text)
 end
 local function Valid(key, field, value)
     if type(value) ~= EDIT[field] or value == BT.base[key][field] then return false end
-    if field == "area" then return BT.PLACES[value] ~= nil end
+    if field == "area" then return BT.areas[value] ~= nil end
     if field == "text" then return BT.TextOK(value) end
     if field == "size" or field == "critSize" then return value >= 8 and value <= 64 end
     if field == "r" or field == "g" or field == "b" then return value >= 0 and value <= 1 end
@@ -162,6 +162,12 @@ function BT.SetKind(key, field, value)
     if Valid(key, field, value) then own[field] = value else own[field] = nil end
     db.kinds[key] = next(own) and own or nil
     Apply(key)
+end
+-- An area deleted (Core.lua): the kinds sent there go back to their own.
+function BT.AreaGone(name)
+    for key, own in pairs(db.kinds) do
+        if own.area == name then BT.SetKind(key, "area", nil) end
+    end
 end
 function BT.ResetKind(key)
     db.kinds[key] = nil

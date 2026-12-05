@@ -3,7 +3,7 @@
 ## Notes: Your fight as text that scrolls up beside your character, with a few short alerts
 ## Author: Fostercare5988
 ## X-Maintainer: Fostercare5988
-## Version: 1.3.0
+## Version: 1.4.0
 ## IconTexture: Interface\AddOns\BattleText\media\BattleText-Icon
 ## SavedVariables: BattleTextDB
 ## LoadSavedVariablesFirst: 1

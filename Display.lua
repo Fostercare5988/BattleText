@@ -6,10 +6,7 @@
 local _, BT = ...
 local db = BattleTextDB
 
--- The page's fonts: the addon's own and the four the client ships.
-BT.FONTS = { INTER = "Interface\\AddOns\\BattleText\\Fonts\\Inter-Bold.ttf", FRIZ = "Fonts\\FRIZQT__.TTF",
-    ARIAL = "Fonts\\ARIALN.TTF", MORPHEUS = "Fonts\\MORPHEUS.TTF", SKURRI = "Fonts\\SKURRI.TTF" }
-local FONTS = BT.FONTS
+local FONTS = BT.FONTS -- Core.lua
 local POP_IN, POP_HOLD, POP_OUT = 0.15, 2, 0.5
 local STEP, GAP = 30, 2       -- px between popped lines; between scrolling ones
 local LINES = 10              -- scrolling lines and popped lines per area
@@ -127,9 +124,9 @@ local function NewLine(area, pop)
         path:CreateControlPoint():SetOffset(-1, -1)
         path:CreateControlPoint():SetOffset(0, 0)
         line.shake = shake
-    else -- the times follow the page's speed (Scrolling)
-        line.move, line.fade = group:CreateAnimation("Translation"), fade
-        line.move:SetOffset(0, area.height)
+    else -- the path and times follow the area (Scrolling)
+        line.move, line.fade = group:CreateAnimation("Path"), fade
+        line.p1, line.p2 = line.move:CreateControlPoint(), line.move:CreateControlPoint()
     end
     line.group = group
     return line
@@ -141,30 +138,43 @@ local function Anchor(area, line, y)
     line.frame:SetPoint(area.point, area.frame, area.point, 0, y)
 end
 
--- A scrolling line starts at the bottom. A line still near the bottom is pushed
--- up out of its way, and the push runs on up the chain; the drawing keeps its
--- animated offset (Translation: "the drawing moves with it").
+-- An area's path (Core.lua, its dir): up or down its height, an arc that bows out
+-- a third of its height to one side on the way up, or in place (it only fades).
+local function Path(area, line)
+    local h = area.dir == "down" and -area.height or area.dir == "static" and 0 or area.height
+    local w = area.dir == "left" and -area.height / 3 or area.dir == "right" and area.height / 3 or 0
+    line.p1:SetOffset(w, h / 2)
+    line.p2:SetOffset(0, h)
+    line.move:SetCurveType(w ~= 0 and "SMOOTH" or "NONE")
+end
+
+-- A scrolling line starts at the bottom (at the top going down). A line still near
+-- it is pushed out of its way, along the area's direction, and the push runs on
+-- down the chain; the drawing keeps its animated offset ("the drawing moves with it").
 local function Scrolling(area, size)
     local slot = area.nextLine
     area.nextLine = slot % LINES + 1
     local line = area.lines[slot] or NewLine(area)
     area.lines[slot] = line
     if line.busy then line.group:Stop() end
-    local seconds = area.height / db.speed
-    if line.seconds ~= seconds then
-        line.seconds = seconds
+    local seconds = area.height / (area.speed or db.speed)
+    if line.seconds ~= seconds or line.motion ~= area.motion then
+        line.seconds, line.motion = seconds, area.motion
         line.move:SetDuration(seconds)
         line.fade:SetStartDelay(seconds / 2)
         line.fade:SetDuration(seconds / 2)
+        Path(area, line)
     end
+    local way = area.dir == "down" and -1 or 1
+    local travel = area.dir == "static" and 0 or way * area.height
     local floor, j = size + GAP, slot
     for _ = 2, LINES do
         j = j == 1 and LINES or j - 1
         local other = area.lines[j]
         if not (other and other.busy) then break end
-        local y = other.y + area.height * other.group:GetProgress()
-        if y >= floor then break end
-        Anchor(area, other, other.y + floor - y)
+        local at = way * (other.y + travel * other.group:GetProgress())
+        if at >= floor then break end
+        Anchor(area, other, other.y + way * (floor - at))
         floor = floor + other.size + GAP
     end
     Anchor(area, line, 0)
@@ -185,22 +195,36 @@ local function Popped(area)
             break
         end
     end
-    Anchor(area, line, area.height / 2 + line.place * STEP * db.size / 20)
+    Anchor(area, line, area.height / 2 + line.place * STEP * (area.size or db.size) / 20)
     return line
+end
+
+-- An area's look changed (Core.lua): the lines it has made take its side, font and
+-- path at their next use.
+function BT.AreaChanged(area)
+    area.motion = (area.motion or 0) + 1
+    for _, pool in ipairs({ area.lines, area.crits }) do
+        for _, line in pairs(pool) do
+            line.text:ClearAllPoints()
+            line.text:SetPoint(area.point, line.frame, area.point, 0, 0)
+            line.font = nil
+        end
+    end
 end
 
 -- Shows one line: the kind's text with the amount, spell and name, and a tail (a
 -- key of TAILS and its numbers). A crit pops and shakes; a kind marked pop only
 -- pops. The kinds' sizes are for text size 20; the page's size scales them all.
 function BT.Draw(kind, icon, crit, school, amount, spell, name, tail, x1, x2)
-    local area = BT.areas[kind.area]
-    local pop = crit or kind.pop
-    local size = math.floor((crit and kind.critSize or kind.size) * db.size / 20 + 0.5)
-    local font = FONTS[db.font] or FONTS.INTER
+    local area = BT.areas[kind.area] or BT.areas[BT.base[kind.id].area]
+    local pop = crit and area.critPop or kind.pop
+    local size = math.floor((crit and kind.critSize or kind.size) * (area.size or db.size) / 20 + 0.5)
+    local font = FONTS[area.font or db.font] or FONTS.INTER
+    local outline = area.outline == "NONE" and "" or area.outline
     local line = pop and Popped(area) or Scrolling(area, size)
-    if line.size ~= size or line.font ~= font then
-        line.text:SetFont(font, size, "OUTLINE")
-        line.size, line.font = size, font
+    if line.size ~= size or line.font ~= font or line.outline ~= outline then
+        line.text:SetFont(font, size, outline)
+        line.size, line.font, line.outline = size, font, outline
     end
     local rgb = SCHOOL_RGB[school]
     if rgb then line.text:SetTextColor(rgb[1], rgb[2], rgb[3]) else line.text:SetTextColor(kind.r, kind.g, kind.b) end
@@ -222,7 +246,7 @@ function BT.Draw(kind, icon, crit, school, amount, spell, name, tail, x1, x2)
     line.busy = true
     line.frame:Show()
     line.group:Play()
-    if crit then line.shake:Play() end
+    if crit and line.shake then line.shake:Play() end
 end
 
 -- A kind whose row is off (Combat.lua gives each its key), or every kind while
@@ -416,16 +440,19 @@ function BT.Queue(kind, amount, spell, spellID, name, guid, school, crit, partia
     end
 end
 
+-- An area's lines stop and go back (an area deleted, Core.lua).
+function BT.AreaStop(area)
+    area.frame:StopAnimating()
+    for i = 1, LINES do
+        if area.lines[i] then Release(area.lines[i]) end
+        if area.crits[i] then Release(area.crits[i]) end
+    end
+end
+
 -- A loading screen, or BattleText turned off: every line stops and goes back,
 -- and the queue empties.
 function BT.Reset()
-    for _, area in pairs(BT.areas) do
-        area.frame:StopAnimating()
-        for i = 1, LINES do
-            if area.lines[i] then Release(area.lines[i]) end
-            if area.crits[i] then Release(area.crits[i]) end
-        end
-    end
+    for _, area in pairs(BT.areas) do BT.AreaStop(area) end
     Clear(count)
     count = 0
     for i = 1, heldN do

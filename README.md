@@ -26,6 +26,10 @@ above, and a few short alerts.
   during the spell's cooldown shows when the cooldown ends).
 - **Cooldowns ready** (off until you tick it): "Vanish ready!" when one of your
   spells comes off a cooldown of 3 seconds or more.
+- **Areas your way**: make areas of your own, name them, and give each area
+  (the three too) its path (straight up, straight down, an arc to either side,
+  or in place), side, height, speed, font, text size, outline and
+  transparency; crits pop in the middle or scroll with the rest.
 - **Each line your way**: every kind of line (your melee hit, a dodge on you,
   +Combat, Low Health! and some 60 more) can be switched off, sent to another
   area, given its own text (`%a` amount, `%s` spell, `%n` name), colour, size
@@ -56,9 +60,9 @@ runs between messages.
 - **Alerts**: a switch for each, Cooldowns ready among them.
 - **Minimap button**: click it to turn battle text on or off, move the areas
   or test; right-click it for the settings; drag it round the minimap.
-- **Lines** page: **Each line**, **Hidden spells** and **Spells** open the
-  BattleText window on that tab (also `/bt lines`, `/bt filters`,
-  `/bt spells`); hits on you and your hits by melee, spells, damage over time,
+- **Lines** page: **Each line**, **Areas**, **Hidden spells** and **Spells**
+  open the BattleText window on that tab (also `/bt lines`, `/bt areas`,
+  `/bt filters`, `/bt spells`); hits on you and your hits by melee, spells, damage over time,
   misses, heals and heals over time; hide damage, heals and power below the
   sizes you choose; number style; overkill; hide full overheals; collect ticks;
   merge like lines or show each at once; each partial effect; and each kind of notice (buffs and

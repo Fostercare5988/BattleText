@@ -1,8 +1,10 @@
 -- The BattleText window: what the Settings window cannot draw (a list editor; Auras'
--- List.lua pattern). Three tabs: Lines (each kind of line: on, area, text, colour,
--- sizes, pop; Combat.lua applies them), Hidden spells (Combat.lua, Hidden) and
--- Spells (a spell's own seconds to collect, Never merge and name; Display.lua).
--- The Lines page and /bt lines, /bt filters, /bt spells open it.
+-- List.lua pattern). Four tabs: Lines (each kind of line: on, area, text, colour,
+-- sizes, pop; Combat.lua applies them), Areas (the three and the player's own: path,
+-- side, height, speed, font, size, outline, transparency, crits; Core.lua), Hidden
+-- spells (Combat.lua, Hidden) and Spells (a spell's own seconds to collect, Never
+-- merge and name; Display.lua). The Lines page and /bt lines, /bt areas, /bt filters,
+-- /bt spells open it.
 local _, BT = ...
 local db = BattleTextDB
 
@@ -70,7 +72,7 @@ end
 local function Trim(text) return string.match(text or "", "^%s*(.-)%s*$") end
 
 -- The tabs: one page each; the tab shown is greyed.
-local TABS = { { "lines", "Lines" }, { "hidden", "Hidden spells" }, { "spells", "Spells" } }
+local TABS = { { "lines", "Lines" }, { "areas", "Areas" }, { "hidden", "Hidden spells" }, { "spells", "Spells" } }
 local pages, tabs = {}, {}
 local function Open(name)
     for key, page in pairs(pages) do
@@ -86,8 +88,8 @@ for i, t in ipairs(TABS) do
     page:Hide()
     page:EnableMouseWheel(true)
     pages[t[1]] = page
-    local tab = Button(win, t[2], 120, function() Open(t[1]) end)
-    tab:SetPoint("TOPLEFT", win, "TOPLEFT", 22 + (i - 1) * 124, -36)
+    local tab = Button(win, t[2], 118, function() Open(t[1]) end)
+    tab:SetPoint("TOPLEFT", win, "TOPLEFT", 22 + (i - 1) * 122, -36)
     tabs[t[1]] = tab
 end
 
@@ -287,7 +289,18 @@ head:SetPoint("TOPLEFT", pages.spells, "TOPLEFT", 214, -18)
 -- picked kind's details on the right. Combat.lua keeps the defaults (BT.base) and
 -- the player's changes (db.kinds); BT.SetKind writes one.
 local GROUPS = { { "IN", "Hits on you" }, { "OUT", "Your hits" }, { "NOTICE", "Notices" }, { "ALERT", "Alerts" } }
-local AREAS = { { "Incoming", "Hits on you" }, { "Outgoing", "Your hits" }, { "Notification", "Notices" } }
+-- The areas by name, for the menus: the built in first, then the player's.
+local areaList = {}
+local function Areas()
+    table.wipe(areaList)
+    for name, area in pairs(BT.areas) do areaList[#areaList + 1] = area end
+    table.sort(areaList, function(a, b)
+        local ca, cb = BT.PLACES[a.name] == nil, BT.PLACES[b.name] == nil
+        if ca ~= cb then return cb end
+        return a.label < b.label
+    end)
+    return areaList
+end
 local SIZES = {}
 for s = 12, 40, 2 do SIZES[#SIZES + 1] = s end
 local page = pages.lines
@@ -335,8 +348,9 @@ Caption("Area", -26)
 local areaMenu = Dropdown(panel, 150, "Where this line shows.")
 At(areaMenu, -24)
 areaMenu:SetupMenu(function(_, root)
-    for _, a in ipairs(AREAS) do
-        root:CreateRadio(a[2], function(v) return picked ~= nil and picked.area == v end, function(v) Set("area", v) end, a[1])
+    for _, a in ipairs(Areas()) do
+        root:CreateRadio(a.label, function(v) return picked ~= nil and picked.area == v end,
+            function(v) Set("area", v) end, a.name)
     end
 end)
 Caption("Text", -56)
@@ -436,7 +450,103 @@ Draw = function()
 end
 page.Draw = Draw
 
--- Opens the window on a tab: "lines", "hidden" or "spells".
+-- Areas: the list on the left (New area on top), the picked area's look on the right.
+local ap = pages.areas
+local area, AreaDraw -- the picked area's name
+local newArea = Button(ap, "New area", 100, function() area = BT.NewArea(); AreaDraw() end,
+    "A new area of your own in the middle of the screen. Move text areas places it; the Lines tab sends lines to it.")
+newArea:SetPoint("TOPLEFT", ap, "TOPLEFT", 0, 0)
+local moveAreas = Button(ap, "Move", 70, function() BT.Move() end, "A handle on each area, to drag it where you like.")
+moveAreas:SetPoint("LEFT", newArea, "RIGHT", 6, 0)
+local areaLines = {}
+BT.areaLines = areaLines
+for i = 1, ROWS do
+    local line = CreateFrame("Button", nil, ap)
+    line:SetWidth(200); line:SetHeight(ROW)
+    line:SetPoint("TOPLEFT", ap, "TOPLEFT", 0, -30 - (i - 1) * ROW)
+    line.label = Label(line, "", "GameFontHighlightSmall")
+    line.label:SetPoint("LEFT", line, "LEFT", 6, 0)
+    line.hl = line:CreateTexture(nil, "BACKGROUND")
+    line.hl:SetAllPoints(line)
+    line.hl:SetTexture("Interface\\Buttons\\WHITE8X8")
+    line.hl:SetVertexColor(0.2, 0.6, 1, 0.25)
+    line:SetScript("OnClick", function() area = line.name; AreaDraw() end)
+    areaLines[i] = line
+end
+local look = CreateFrame("Frame", nil, ap)
+look:SetPoint("TOPLEFT", ap, "TOPLEFT", 220, 0)
+look:SetPoint("BOTTOMRIGHT", ap, "BOTTOMRIGHT", 0, 0)
+local function LookAt(widget, y, x) widget:SetPoint("TOPLEFT", look, "TOPLEFT", x or 110, y) end
+local nameBox = Box(look, "BattleTextAreaName", 150)
+LookAt(Label(look, "Name"), -5, 0)
+LookAt(nameBox, 0, 116)
+local function Named()
+    local text = Trim(nameBox:GetText())
+    nameBox:ClearFocus()
+    BT.SetArea(area, "label", text ~= "" and text or nil)
+    AreaDraw()
+end
+nameBox:SetScript("OnEnterPressed", Named)
+Tip(nameBox, "The area's name, on its handle and in the Lines tab. Empty: its own.")
+local function Steps(from, to, step, page)
+    local rows = page and { { nil, "Like the page" } } or {}
+    for v = from, to, step do rows[#rows + 1] = { v, tostring(v) } end
+    return rows
+end
+local FONTS = { { nil, "Like the page" } }
+for _, f in ipairs(BT.FONT_NAMES) do FONTS[#FONTS + 1] = f end
+local LOOK = {
+    { "dir", "Path", BT.AREA.dir, "How its lines move." },
+    { "align", "Side", BT.AREA.align, "The side its lines keep to." },
+    { "height", "Height", Steps(60, 400, 20), "How far its lines travel, in pixels." },
+    { "speed", "Speed", Steps(30, 150, 15, true), "How fast its lines move, in pixels a second." },
+    { "size", "Text size", Steps(12, 32, 2, true), "The size of its ordinary lines; crits and alerts grow with it." },
+    { "font", "Font", FONTS, "The font of its lines." },
+    { "outline", "Outline", BT.AREA.outline, "The outline round its letters." },
+    { "alpha", "Shown at", { { 1, "100%" }, { 0.8, "80%" }, { 0.6, "60%" }, { 0.4, "40%" }, { 0.2, "20%" } },
+        "How solid its lines are." },
+    { "crits", "Crits", BT.AREA.crits, "Whether a crit pops in the middle and shakes, or scrolls with the rest." },
+}
+local lookMenus = {}
+BT.menus.look = lookMenus
+for i, row in ipairs(LOOK) do
+    local field, rows = row[1], row[3]
+    LookAt(Label(look, row[2]), -31 - (i - 1) * 27, 0)
+    local dd = Dropdown(look, 150, row[4])
+    LookAt(dd, -26 - (i - 1) * 27)
+    dd:SetupMenu(function(_, root)
+        for n, r in ipairs(rows) do
+            root:CreateRadio(r[2], function() return area ~= nil and BT.AreaGet(area, field) == r[1] end,
+                function() BT.SetArea(area, field, r[1]); AreaDraw() end, n)
+        end
+    end)
+    lookMenus[field] = dd
+end
+local deleteArea = Button(look, "Delete area", 100, function() BT.DeleteArea(area); area = nil; AreaDraw() end,
+    "Your own area goes; its lines go back to their own areas.")
+LookAt(deleteArea, -26 - #LOOK * 27 - 6, 0)
+BT.areaPanel = { name = nameBox, delete = deleteArea }
+
+AreaDraw = function()
+    local list = Areas()
+    if not area or not BT.areas[area] then area = list[1].name end
+    for i, line in ipairs(areaLines) do
+        local a = list[i]
+        line.name = a and a.name
+        line:SetShown(a ~= nil)
+        if a then
+            line.label:SetText(a.label)
+            line.hl:SetShown(a.name == area)
+        end
+    end
+    nameBox:SetText(BT.areas[area].label)
+    for _, dd in pairs(lookMenus) do dd:GenerateMenu() end
+    deleteArea:SetEnabled(BT.PLACES[area] == nil)
+    newArea:SetEnabled(#list < ROWS)
+end
+ap.Draw = AreaDraw
+
+-- Opens the window on a tab: "lines", "areas", "hidden" or "spells".
 function BT.Window(tab)
     win:Show()
     Open(tab or "lines")
