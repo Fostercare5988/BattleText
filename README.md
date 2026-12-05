@@ -9,9 +9,11 @@ above, and a few short alerts.
 - **Hits on you and your hits**: melee, spells and damage over time, each kind
   of miss, heals with the healer's name, falling and the other environment
   damage. Spell damage takes its school's colour, player names their class
-  colour, and a spell's icon shows beside its line.
+  colour, and a spell's icon shows beside its line (a spell the game gives a
+  placeholder icon, such as a fire weapon's Fire Strike, takes its school's).
 - **Partial effects**: absorbed, blocked, resisted, crushing and glancing, and
-  the overheal in `<>`. A heal over time that healed nothing is not shown.
+  the overheal in `<>`. A heal over time that healed nothing is not shown, nor
+  (unless you untick it) a heal that healed nothing.
 - **Crits pop** in the middle of their area and shake there.
 - **Merging**: like lines within 0.3 s become one line, such as
   `350 [3 Hits, 1 Crit]`.
@@ -24,8 +26,11 @@ above, and a few short alerts.
   during the spell's cooldown shows when the cooldown ends).
 - **Cooldowns ready** (off until you tick it): "Vanish ready!" when one of your
   spells comes off a cooldown of 3 seconds or more.
-- **Hidden spells**: no line names Strength of Earth, Stoneskin, Healing
-  Stream, Mana Spring, Lightning Shield, Judgement of Wisdom or Vigor.
+- **Hidden spells**: a list of spells whose lines never show, everywhere or
+  only in your hits, hits on you or notices. Type a name (part of one works:
+  `Totem`) or a spell ID, or pick from the spells you have seen since you
+  logged in. It starts with Strength of Earth, Stoneskin, Healing Stream, Mana
+  Spring, Lightning Shield, Judgement of Wisdom and Vigor.
 
 The game moves and fades the text itself (animation groups), so no addon code
 runs between messages.
@@ -42,10 +47,12 @@ runs between messages.
 - **Alerts**: a switch for each, Cooldowns ready among them.
 - **Minimap button**: click it to turn battle text on or off, move the areas
   or test; right-click it for the settings; drag it round the minimap.
-- **Lines** page: hits on you and your hits by damage, misses and heals; hide
-  numbers below a size you choose; merge like lines or show each at once; and
-  each kind of notice (buffs and debuffs, combat, power, combo points, all mana
-  gains, XP and skill-ups, honor and reputation, killing blows).
+- **Lines** page: **Hidden spells** opens the list (also `/bt filters`); hits
+  on you and your hits by melee, spells, damage over time, misses, heals and
+  heals over time; hide numbers below a size you choose; hide full overheals;
+  merge like lines or show each at once; and each kind of notice (buffs and
+  debuffs, combat, power, combo points, all mana gains, XP and skill-ups, honor
+  and reputation, killing blows).
 
 The game's own damage numbers are the game's "Show damage" setting.
 

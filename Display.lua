@@ -36,6 +36,7 @@ local function Icon(spellID, school)
     if icon == SHADOW_BOLT or icon == TEMP then return SCHOOL_ICON[school] or icon ~= TEMP and icon or nil end
     return icon
 end
+BT.Icon = Icon
 -- A line's tail: how many merged (1 to 3), or a partial hit's trailer, the client's
 -- own strings (GlobalStrings) in the old colours. Each takes up to two numbers.
 local TAILS = { " [%d Hits]", " [%d Hits, 1 Crit]", " [%d Hits, %d Crits]",

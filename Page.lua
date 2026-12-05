@@ -50,8 +50,8 @@ SettingsRegistrar:AddRegistrant(function()
         if shown then row:AddShownPredicate(shown) end
         lay:AddInitializer(row)
     end
-    local function Button(name, text, fn, tip)
-        layout:AddInitializer(Row(CreateSettingsButtonInitializer(name, text, fn, tip, true), category))
+    local function Button(name, text, fn, tip, lay, cat)
+        (lay or layout):AddInitializer(Row(CreateSettingsButtonInitializer(name, text, fn, tip, true), cat or category))
     end
 
     master = Switch(category, "enabled", "Show battle text",
@@ -85,16 +85,26 @@ SettingsRegistrar:AddRegistrant(function()
 
     -- What shows. No switch of the main page greys these: a row greys only with a switch on its own page.
     local lines, ll = Settings.RegisterVerticalLayoutSubcategory(category, "Lines")
+    Button("Hidden spells", "Edit", BT.Filters, "Spells whose lines never show, everywhere or only in your hits, "
+        .. "hits on you or notices. Also /bt filters.", ll, lines)
     Header(ll, "Hits on you")
-    Switch(lines, "inDamage", "Damage", "Melee, spells, damage over time and falling.")
+    Switch(lines, "inMelee", "Melee", "Melee hits on you.")
+    Switch(lines, "inSpells", "Spells", "Spell and ranged hits on you, and falling, drowning and the like.")
+    Switch(lines, "inDots", "Damage over time", "The ticks of damage over time on you.")
     Switch(lines, "inMisses", "Misses", "Miss!, Dodge!, Parry!, Block!, Resist! and the rest.")
-    Switch(lines, "inHeals", "Heals", "Heals and heals over time on you, with the healer's name.")
+    Switch(lines, "inHeals", "Heals", "Heals on you, with the healer's name.")
+    Switch(lines, "inHots", "Heals over time", "The ticks of heals over time on you.")
     Header(ll, "Your hits")
-    Switch(lines, "outDamage", "Damage", "Your melee, spells and damage over time.")
+    Switch(lines, "outMelee", "Melee", "Your melee hits.")
+    Switch(lines, "outSpells", "Spells", "Your spell hits, shots and wand, weapon procs and poisons among them.")
+    Switch(lines, "outDots", "Damage over time", "The ticks of your damage over time.")
     Switch(lines, "outMisses", "Misses", "When your attack misses, is dodged, parried, blocked or resisted.")
     Switch(lines, "outHeals", "Heals", "Your heals on yourself and others.")
+    Switch(lines, "outHots", "Heals over time", "The ticks of your heals over time.")
     Header(ll, "Numbers")
     Slider(lines, "minimum", "Hide numbers below", 0, 1000, 10, "Damage and heals smaller than this do not show. 0: every number.")
+    Switch(lines, "hideOverheals", "Hide full overheals", "A heal that healed nothing (+0) does not show. "
+        .. "A heal over time tick that healed nothing never shows.")
     Switch(lines, "merge", "Merge like lines", "Like lines within 0.3 seconds become one: \"420 [3 Hits, 1 Crit]\". "
         .. "Off: each shows at once.")
     Header(ll, "Notices")
@@ -109,12 +119,13 @@ SettingsRegistrar:AddRegistrant(function()
     Switch(lines, "kills", "Killing blows", "Killing Blow! with the name.")
 end)
 
--- /bt opens the page; /bt on, off, test and move do the rest.
+-- /bt opens the page; /bt on, off, test, move and filters do the rest.
 SLASH_BATTLETEXT1 = "/bt"
 SlashCmdList.BATTLETEXT = function(msg)
     local word = string.lower((string.gsub(msg or "", "%s+", "")))
     if word == "on" or word == "off" then BT.SetEnabled(word == "on")
     elseif word == "test" then BT.Test()
     elseif word == "move" then BT.Move()
+    elseif word == "filters" then BT.Filters()
     else BT.Open() end
 end

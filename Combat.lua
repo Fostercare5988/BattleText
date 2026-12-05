@@ -58,16 +58,17 @@ KINDS.COMBAT_LEAVE.tint, KINDS.COMBAT_LEAVE.iconScale = { 0.2, 1, 0.2 }, 2
 BT.SWORDS = SWORDS
 
 -- The page's row for each kind of line (Lines page): hits on you and your hits by
--- damage, misses and heals, and the notices by kind. The alerts have rows of their own.
+-- melee, spells (falling with them), damage over time, misses, heals and heals over
+-- time, and the notices by kind. The alerts have rows of their own.
 local NOTICES = { DEBUFF = "auras", DEBUFF_STACK = "auras", BUFF = "auras", BUFF_STACK = "auras", BUFF_FADE = "auras",
     COMBAT_ENTER = "combat", COMBAT_LEAVE = "combat", POWER_GAIN = "power", POWER_LOSS = "power",
     CP = "combo", CP_FULL = "combo", XP = "progress", SKILL = "progress",
     HONOR = "honor", REP_GAIN = "honor", REP_LOSS = "honor", KILL_PLAYER = "kills", KILL_NPC = "kills" }
-local DAMAGE = { HIT = true, SPELL = true, DOT = true, ENV = true }
+local ROW = { HIT = "Melee", SPELL = "Spells", ENV = "Spells", DOT = "Dots", HEAL = "Heals", HOT = "Hots" }
 for name, kind in pairs(KINDS) do
     local side, what = string.match(name, "^(%u+)_(.+)$")
     if side == "IN" or side == "OUT" then
-        kind.key = string.lower(side) .. ((what == "HEAL" or what == "HOT") and "Heals" or DAMAGE[what] and "Damage" or "Misses")
+        kind.key = string.lower(side) .. (ROW[what] or "Misses")
     else
         kind.key = NOTICES[name]
     end
@@ -89,24 +90,39 @@ for _, side in ipairs({ "IN", "OUT" }) do
 end
 local POWER = { [0] = "Mana", [1] = "Rage", [3] = "Energy" }
 
--- No line names these spells: the seven filters on, on both accounts (2.4.3
--- profiles, 2026-11-22). The line's spell name is searched, never its text.
--- UNVERIFIED: test in game, that "Vigor" is the rogue talent's aura (14983): /run print(GetSpellInfo(14983))
-local HIDDEN = { "Strength of Earth", "Stoneskin", "Healing Stream", "Mana Spring", "Lightning Shield",
-    "Judgement of Wisdom", "Vigor" }
-local hidden = {} -- spell name -> whether it is hidden, worked out at its first line
-local function Hidden(spell)
+-- The hidden spells (Filters.lua, db.filters): a line shows nothing when its spell's
+-- name holds a listed name, any case, in a place its entry names: "in", "out" or
+-- "notices". The line's spell name is searched, never its text.
+local hidden = {} -- spell name -> the places it is hidden ({ out = true }) or false, made at its first line
+local PLACE = { IN = "in", OUT = "out" }
+-- The spells of this session's lines, newest first, for the window's Recent menu.
+local RECENT = 20
+BT.recent = {}
+local function Seen(spell, spellID, school)
+    for _, seen in ipairs(BT.recent) do if seen.name == spell then return end end
+    table.insert(BT.recent, 1, { name = spell, spellID = spellID ~= 0 and spellID or nil, school = school })
+    BT.recent[RECENT + 1] = nil
+end
+local function Hidden(spell, place, spellID, school)
     if not spell then return false end
     local found = hidden[spell]
     if found == nil then
         found = false
-        for i = 1, #HIDDEN do
-            if string.find(spell, HIDDEN[i], 1, true) then found = true; break end
+        local low = string.lower(spell)
+        for _, f in ipairs(db.filters) do
+            if string.find(low, string.lower(f.name), 1, true) then
+                found = found or {}
+                if f.where == "all" then found["in"], found.out, found.notices = true, true, true
+                else found[f.where] = true end
+            end
         end
         hidden[spell] = found
+        Seen(spell, spellID, school)
     end
-    return found
+    return found and found[place] or false
 end
+-- A changed list is worked out again at each spell's next line.
+function BT.FiltersChanged() table.wipe(hidden) end
 
 -- Alerts that replace their aura's line. UNVERIFIED: test in game, the aura names
 -- (the old addon matched them by these names in play).
@@ -133,7 +149,7 @@ end
 
 local function Hit(spellID, spell, amount, school, resisted, blocked, absorbed, critical, glancing, crushing, dot)
     local side, name, guid = Other()
-    if not side or Hidden(spell) then return end
+    if not side or Hidden(spell, PLACE[side], spellID, school) then return end
     if (amount or 0) == 0 and absorbed then
         return BT.Queue(MISSES[side][spell ~= nil].ABSORB, nil, spell, spellID, name, guid)
     end
@@ -149,7 +165,7 @@ end
 
 local function Miss(spellID, spell, missType)
     local side, name, guid = Other()
-    if not side or Hidden(spell) then return end
+    if not side or Hidden(spell, PLACE[side], spellID) then return end
     local kind = MISSES[side][spell ~= nil][missType]
     if kind then BT.Queue(kind, nil, spell, spellID, name, guid) end
 end
@@ -172,14 +188,15 @@ handlers.DAMAGE_SHIELD_MISSED = function()
 end
 
 -- Heals: amount, overhealing, absorbed, critical. Shown is what it healed, the
--- overheal after it; an over-time tick that healed nothing is left out.
+-- overheal after it; an over-time tick that healed nothing is left out, and a heal
+-- that healed nothing with the page's "Hide full overheals".
 local function Heal()
     local side, name, guid = Other()
-    if not side or Hidden(v2) then return end
+    if not side or Hidden(v2, PLACE[side], v1) then return end
     local overheal = v5 or 0
     local amount = math.max((v4 or 0) - overheal, 0)
     local hot = sub == "SPELL_PERIODIC_HEAL"
-    if hot and amount == 0 and overheal > 0 then return end
+    if amount == 0 and overheal > 0 and (hot or db.hideOverheals) then return end
     BT.Queue(HEALS[side][hot], amount, v2, v1, name, guid, nil, v7, overheal > 0 and "OVERHEAL" or nil, overheal)
 end
 handlers.SPELL_HEAL, handlers.SPELL_PERIODIC_HEAL = Heal, Heal
@@ -187,14 +204,14 @@ handlers.SPELL_HEAL, handlers.SPELL_PERIODIC_HEAL = Heal, Heal
 -- Power you gain (amount, powerType); spell mana is left out while every rise of mana shows.
 local function Energize()
     local power = dstGUID == me and POWER[tonumber(v5)]
-    if not power or Hidden(v2) or (power == "Mana" and BT.hasMana and db.manaGains) then return end
+    if not power or Hidden(v2, "notices", v1) or (power == "Mana" and BT.hasMana and db.manaGains) then return end
     BT.Notice(KINDS.POWER_GAIN, v4 or 0, power, nil, v1 and C_Spell.GetSpellTexture(v1))
 end
 handlers.SPELL_ENERGIZE, handlers.SPELL_PERIODIC_ENERGIZE = Energize, Energize
 -- Power taken from you.
 local function Drain()
     local power = dstGUID == me and POWER[tonumber(v5)]
-    if not power or (v4 or 0) <= 0 or Hidden(v2) then return end
+    if not power or (v4 or 0) <= 0 or Hidden(v2, "notices", v1) then return end
     BT.Notice(KINDS.POWER_LOSS, v4, power, nil, v1 and C_Spell.GetSpellTexture(v1))
 end
 handlers.SPELL_DRAIN, handlers.SPELL_PERIODIC_DRAIN, handlers.SPELL_LEECH, handlers.SPELL_PERIODIC_LEECH = Drain, Drain, Drain, Drain
@@ -203,7 +220,7 @@ handlers.SPELL_DRAIN, handlers.SPELL_PERIODIC_DRAIN, handlers.SPELL_LEECH, handl
 local function Aura()
     if dstGUID ~= me then return end
     local spell = v2 or (v1 and v1 ~= 0 and GetSpellInfo(v1)) or nil
-    if not spell or Hidden(spell) then return end
+    if not spell or Hidden(spell, "notices", v1) then return end
     local kind
     if sub == "SPELL_AURA_REMOVED" then kind = KINDS.BUFF_FADE
     elseif sub == "SPELL_AURA_APPLIED" then

@@ -13,13 +13,19 @@ local db = BattleTextDB
 -- look 1.0 had; the cooldown notices are new and wait to be turned on.
 BT.DEFAULTS = { enabled = true, minimap = true,
     size = 20, speed = 75, font = "INTER", icons = true,
-    inDamage = true, inMisses = true, inHeals = true, outDamage = true, outMisses = true, outHeals = true,
-    minimum = 0, merge = true,
+    inMelee = true, inSpells = true, inDots = true, inMisses = true, inHeals = true, inHots = true,
+    outMelee = true, outSpells = true, outDots = true, outMisses = true, outHeals = true, outHots = true,
+    minimum = 0, merge = true, hideOverheals = true,
     auras = true, combat = true, power = true, combo = true, progress = true, honor = true, kills = true,
     manaGains = true, alertWindfury = true, alertLowHealth = false, alertLowMana = true,
     alertClearcasting = true, alertReady = true, alertCooldowns = false }
--- Kept beside the page's keys: the areas' places and the minimap button's angle.
-local OWNED = { areas = "table", minimapAngle = "number" }
+-- Kept beside the page's keys: the areas' places, the minimap button's angle and
+-- the hidden spells (Filters.lua).
+local OWNED = { areas = "table", minimapAngle = "number", filters = "table" }
+-- Where a hidden spell's lines are hidden, in menu order (Combat.lua, Hidden).
+BT.WHERE = { { "all", "Everywhere" }, { "out", "Your hits" }, { "in", "Hits on you" }, { "notices", "Notices" } }
+local WHERE = {}
+for _, place in ipairs(BT.WHERE) do WHERE[place[1]] = true end
 -- The three areas: x and y of their bottom from the screen's centre (the places
 -- Claude dragged them to, the same on both accounts), height, the side the text
 -- keeps to, the handle's label.
@@ -36,6 +42,25 @@ for key, value in pairs(db) do
 end
 for key, value in pairs(BT.DEFAULTS) do
     if type(db[key]) ~= type(value) then db[key] = value end
+end
+-- The hidden spells: at the first login with them, the seven filters 2.4.3 had on,
+-- on both accounts (2026-11-22). An entry with no name or place goes.
+-- UNVERIFIED: test in game, that "Vigor" is the rogue talent's aura (14983): /run print(GetSpellInfo(14983))
+if not db.filters then
+    db.filters = {}
+    for _, name in ipairs({ "Strength of Earth", "Stoneskin", "Healing Stream", "Mana Spring", "Lightning Shield",
+        "Judgement of Wisdom", "Vigor" }) do
+        db.filters[#db.filters + 1] = { name = name, where = "all" }
+    end
+end
+for i = #db.filters, 1, -1 do
+    local f = db.filters[i]
+    if type(f) ~= "table" or type(f.name) ~= "string" or f.name == "" or not WHERE[f.where] then
+        table.remove(db.filters, i)
+    else
+        if type(f.spellID) ~= "number" then f.spellID = nil end
+        if type(f.school) ~= "number" then f.school = nil end
+    end
 end
 for name, at in pairs(db.areas or {}) do
     if not BT.PLACES[name] or type(at) ~= "table" or type(at.x) ~= "number" or type(at.y) ~= "number" then
