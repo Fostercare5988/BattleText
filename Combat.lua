@@ -95,6 +95,92 @@ for _, side in ipairs({ "IN", "OUT" }) do
     KINDS[side .. "_DOT"].throttle, KINDS[side .. "_HOT"].throttle = "throttleDots", "throttleHots"
 end
 KINDS.POWER_GAIN.throttle, KINDS.MANA_GAIN.throttle = "throttlePower", "throttlePower"
+
+-- The window's Lines tab: each kind's group and name. Its On, area, text, colour,
+-- sizes and pop are the player's to change: db.kinds[KEY] holds only what differs
+-- from the defaults above, which stay in code (BT.base).
+local ALERTS = { WINDFURY = true, CLEARCASTING = true, LOW_HEALTH = true, LOW_MANA = true, READY = true, COOLDOWN = true }
+local LABELS = { HIT = "Melee hit", SPELL = "Spell hit", DOT = "Damage over time", HEAL = "Heal", HOT = "Heal over time",
+    ENV = "Falling, drowning, lava", DEBUFF = "Debuff gained", DEBUFF_STACK = "Debuff stacks", BUFF = "Buff gained",
+    BUFF_STACK = "Buff stacks", BUFF_FADE = "Aura faded", COMBAT_ENTER = "+Combat", COMBAT_LEAVE = "-Combat",
+    POWER_GAIN = "Power gained", POWER_LOSS = "Power drained", MANA_GAIN = "Mana gained (all mana gains)",
+    CP = "Combo points", CP_FULL = "Combo points full", HONOR = "Honor", SKILL = "Skill-up",
+    REP_GAIN = "Reputation gained", REP_LOSS = "Reputation lost", XP = "Experience",
+    KILL_PLAYER = "Killing blow on a player", KILL_NPC = "Killing blow on a creature", WINDFURY = "Windfury!",
+    CLEARCASTING = "Clearcasting!", LOW_HEALTH = "Low Health!", LOW_MANA = "Low Mana!", READY = "Ready alerts",
+    COOLDOWN = "Cooldown ready" }
+local EDIT = { on = "boolean", area = "string", text = "string", r = "number", g = "number", b = "number",
+    size = "number", critSize = "number", pop = "boolean" }
+BT.base = {}
+for key, kind in pairs(KINDS) do
+    local side, what = string.match(key, "^(%u+)_(.+)$")
+    if side == "IN" or side == "OUT" then
+        kind.group = side
+        local miss = string.match(what, "^SPELL_(.+)$")
+        kind.label = LABELS[what] or (miss and "Spell " .. string.lower(miss) or
+            string.upper(string.sub(what, 1, 1)) .. string.lower(string.sub(what, 2)))
+    else
+        kind.group = ALERTS[key] and "ALERT" or "NOTICE"
+        kind.label = LABELS[key] or key
+    end
+    kind.id, kind.on, kind.pop = key, true, kind.pop or false
+    local base = {}
+    for field in pairs(EDIT) do base[field] = kind[field] end
+    BT.base[key] = base
+end
+
+-- A text the line can show: %a, %s and %n each at most once, and %% for a percent sign.
+function BT.TextOK(text)
+    if type(text) ~= "string" or text == "" then return false end
+    for _, slot in ipairs({ "%%a", "%%s", "%%n" }) do
+        local _, n = string.gsub(text, slot, "")
+        if n > 1 then return false end
+    end
+    return not string.find((string.gsub(text, "%%[asn%%]", "")), "%", 1, true)
+end
+local function Valid(key, field, value)
+    if type(value) ~= EDIT[field] or value == BT.base[key][field] then return false end
+    if field == "area" then return BT.PLACES[value] ~= nil end
+    if field == "text" then return BT.TextOK(value) end
+    if field == "size" or field == "critSize" then return value >= 8 and value <= 64 end
+    if field == "r" or field == "g" or field == "b" then return value >= 0 and value <= 1 end
+    return true
+end
+local function Apply(key)
+    local kind, base, own = KINDS[key], BT.base[key], db.kinds[key]
+    for field in pairs(EDIT) do
+        local value = own and own[field]
+        if value == nil then value = base[field] end
+        kind[field] = value
+    end
+    kind.named = string.find(kind.text, "%n", 1, true) ~= nil
+    BT.FormatsChanged(kind)
+end
+-- One field of one kind; a value equal to the default clears the change.
+function BT.SetKind(key, field, value)
+    local own = db.kinds[key] or {}
+    if Valid(key, field, value) then own[field] = value else own[field] = nil end
+    db.kinds[key] = next(own) and own or nil
+    Apply(key)
+end
+function BT.ResetKind(key)
+    db.kinds[key] = nil
+    Apply(key)
+end
+-- At load: a change to a kind or a field nothing has, or a value it cannot take, goes.
+db.kinds = db.kinds or {}
+for key, own in pairs(db.kinds) do
+    if not KINDS[key] or type(own) ~= "table" then
+        db.kinds[key] = nil
+    else
+        for field, value in pairs(own) do
+            if not Valid(key, field, value) then own[field] = nil end
+        end
+        if next(own) == nil then db.kinds[key] = nil end
+    end
+end
+for key in pairs(KINDS) do Apply(key) end
+
 local POWER = { [0] = "Mana", [1] = "Rage", [3] = "Energy" }
 
 -- The hidden spells (Filters.lua, db.filters): a line shows nothing when its spell's

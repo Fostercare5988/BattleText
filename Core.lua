@@ -23,7 +23,7 @@ BT.DEFAULTS = { enabled = true, minimap = true,
     alertClearcasting = true, alertReady = true, alertCooldowns = false }
 -- Kept beside the page's keys: the areas' places, the minimap button's angle and
 -- the hidden spells (Filters.lua).
-local OWNED = { areas = "table", minimapAngle = "number", filters = "table", spells = "table" }
+local OWNED = { areas = "table", minimapAngle = "number", filters = "table", spells = "table", kinds = "table" }
 -- Where a hidden spell's lines are hidden, in menu order (Combat.lua, Hidden).
 BT.WHERE = { { "all", "Everywhere" }, { "out", "Your hits" }, { "in", "Hits on you" }, { "notices", "Notices" } }
 local WHERE = {}
@@ -71,6 +71,9 @@ for name, s in pairs(db.spells) do
     if type(name) ~= "string" or type(s) ~= "table" then
         db.spells[name] = nil
     else
+        s.name = nil -- the window's, while it shows the list
+        if type(s.spellID) ~= "number" then s.spellID = nil end
+        if type(s.school) ~= "number" then s.school = nil end
         if type(s.throttle) ~= "number" or s.throttle < 0 then s.throttle = nil end
         if s.noMerge ~= true then s.noMerge = nil end
         if type(s.rename) ~= "string" or s.rename == "" then s.rename = nil end

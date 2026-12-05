@@ -80,6 +80,9 @@ local function Format(kind, school, named, tail, text)
     return f
 end
 
+-- A kind's text or colour changed (Combat.lua, BT.SetKind): its formats are made again.
+function BT.FormatsChanged(kind) formats[kind] = nil end
+
 local function Release(line)
     line.busy = nil
     if line.shake then line.shake:Stop() end
@@ -224,7 +227,7 @@ end
 
 -- A kind whose row is off (Combat.lua gives each its key), or every kind while
 -- BattleText is off, shows nothing.
-local function Off(kind) return not db.enabled or kind.key and not db[kind.key] end
+local function Off(kind) return not db.enabled or not kind.on or kind.key and not db[kind.key] end
 -- A number under its kind's minimum (damage, heals or power) shows nothing.
 local function Small(kind, amount) return amount and kind.min and amount < db[kind.min] end
 

@@ -26,6 +26,15 @@ above, and a few short alerts.
   during the spell's cooldown shows when the cooldown ends).
 - **Cooldowns ready** (off until you tick it): "Vanish ready!" when one of your
   spells comes off a cooldown of 3 seconds or more.
+- **Each line your way**: every kind of line (your melee hit, a dodge on you,
+  +Combat, Low Health! and some 60 more) can be switched off, sent to another
+  area, given its own text (`%a` amount, `%s` spell, `%n` name), colour, size
+  and crit size, or made to pop like a crit.
+- **Numbers**: separate minimums for damage, heals and power; plain, grouped
+  (12,345) or short (12K) numbers; overkill; each partial effect on or off.
+- **Collect ticks**: damage over time, heals over time and power gains of one
+  spell collect for the seconds you choose and show as one line. A spell can
+  have its own seconds, never merge, or show under another name.
 - **Hidden spells**: a list of spells whose lines never show, everywhere or
   only in your hits, hits on you or notices. Type a name (part of one works:
   `Totem`) or a spell ID, or pick from the spells you have seen since you
@@ -47,10 +56,12 @@ runs between messages.
 - **Alerts**: a switch for each, Cooldowns ready among them.
 - **Minimap button**: click it to turn battle text on or off, move the areas
   or test; right-click it for the settings; drag it round the minimap.
-- **Lines** page: **Hidden spells** opens the list (also `/bt filters`); hits
-  on you and your hits by melee, spells, damage over time, misses, heals and
-  heals over time; hide numbers below a size you choose; hide full overheals;
-  merge like lines or show each at once; and each kind of notice (buffs and
+- **Lines** page: **Each line**, **Hidden spells** and **Spells** open the
+  BattleText window on that tab (also `/bt lines`, `/bt filters`,
+  `/bt spells`); hits on you and your hits by melee, spells, damage over time,
+  misses, heals and heals over time; hide damage, heals and power below the
+  sizes you choose; number style; overkill; hide full overheals; collect ticks;
+  merge like lines or show each at once; each partial effect; and each kind of notice (buffs and
   debuffs, combat, power, combo points, all mana gains, XP and skill-ups, honor
   and reputation, killing blows).
 
