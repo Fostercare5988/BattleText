@@ -90,6 +90,11 @@ for _, side in ipairs({ "IN", "OUT" }) do
     MISSES[side][true].DEFLECT, MISSES[side][false].DEFLECT = MISSES[side][true].PARRY, MISSES[side][false].PARRY
 end
 KINDS.POWER_GAIN.min, KINDS.POWER_LOSS.min, KINDS.MANA_GAIN.min = "minPower", "minPower", "minPower"
+-- The kinds whose lines collect for the page's seconds (Display.lua, Hold).
+for _, side in ipairs({ "IN", "OUT" }) do
+    KINDS[side .. "_DOT"].throttle, KINDS[side .. "_HOT"].throttle = "throttleDots", "throttleHots"
+end
+KINDS.POWER_GAIN.throttle, KINDS.MANA_GAIN.throttle = "throttlePower", "throttlePower"
 local POWER = { [0] = "Mana", [1] = "Rage", [3] = "Energy" }
 
 -- The hidden spells (Filters.lua, db.filters): a line shows nothing when its spell's
@@ -208,7 +213,7 @@ handlers.SPELL_HEAL, handlers.SPELL_PERIODIC_HEAL = Heal, Heal
 local function Energize()
     local power = dstGUID == me and POWER[tonumber(v5)]
     if not power or Hidden(v2, "notices", v1) or (power == "Mana" and BT.hasMana and db.manaGains) then return end
-    BT.Notice(KINDS.POWER_GAIN, v4 or 0, power, nil, v1 and C_Spell.GetSpellTexture(v1))
+    BT.Power(KINDS.POWER_GAIN, v4 or 0, power, v1 and C_Spell.GetSpellTexture(v1))
 end
 handlers.SPELL_ENERGIZE, handlers.SPELL_PERIODIC_ENERGIZE = Energize, Energize
 -- Power taken from you.

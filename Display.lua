@@ -263,6 +263,7 @@ end
 -- The other unit's name is looked up only for a kind whose text shows it (%n).
 local function Show(e)
     local kind, tail, x1, x2 = e.kind
+    if e.notice then return BT.Draw(kind, e.icon, nil, nil, e.amount, e.spell) end
     if e.count > 1 then
         tail, x1, x2 = e.crits > 1 and 3 or e.crits == 1 and 2 or 1, e.count, e.crits
     elseif e.partial then
@@ -307,18 +308,99 @@ local function Flush()
     Clear(n)
 end
 
--- A hit, heal or miss: like ones merge in a 0.3 s window, or each shows at once
--- with Merge off. A number under its kind's minimum shows nothing; a trailer
--- whose switch is off is left out.
-function BT.Queue(kind, amount, spell, spellID, name, guid, school, crit, partial, partialAmount)
-    if Off(kind) or Small(kind, amount) then return end
-    if partial and TAIL_ON[partial] and not db[TAIL_ON[partial]] then partial, partialAmount = nil, nil end
+-- Collected lines (the Lines page's "Collect ... for", or a spell's own seconds):
+-- like lines are held and shown as one when the first one's time is up. One timer,
+-- for the soonest; none while nothing is held. The minimum is checked per line.
+local held, heldN, due, timerAt = {}, 0, {}, nil
+local Wake
+local function Due()
+    timerAt = nil
+    local now, n = GetTime() + 0.01, 0 -- a timer a little early still shows (KP-67)
+    local i = 1
+    while i <= heldN do
+        local e = held[i]
+        if e.due <= now then
+            n = n + 1
+            due[n] = e
+            held[i], held[heldN] = held[heldN], nil
+            heldN = heldN - 1
+        else
+            i = i + 1
+        end
+    end
+    Wake()
+    for j = 1, n do -- taken out first: a line that fails to draw is not drawn again
+        local e = due[j]
+        due[j] = nil
+        spare[#spare + 1] = e
+        Show(e)
+    end
+end
+Wake = function()
+    local soonest
+    for i = 1, heldN do
+        if not soonest or held[i].due < soonest then soonest = held[i].due end
+    end
+    if soonest and not (timerAt and timerAt <= soonest) then
+        timerAt = soonest
+        C_Timer.After(math.max(soonest - GetTime(), 0), Due)
+    end
+end
+local function Hold(e, seconds)
+    for i = 1, heldN do
+        local o = held[i]
+        if Like(o, e) then
+            if o.spell and (o.guid ~= e.guid or o.name ~= e.name) then o.name, o.guid = "Multiple", nil end
+            if o.amount and e.amount then o.amount = o.amount + e.amount end
+            o.count, o.crits = o.count + 1, o.crits + e.crits
+            spare[#spare + 1] = e
+            return
+        end
+    end
+    e.due = GetTime() + seconds
+    heldN = heldN + 1
+    held[heldN] = e
+    Wake()
+end
+-- A line's seconds to collect: its spell's own, else its kind's from the page.
+local function Seconds(kind, spell)
+    local own = spell and db.spells[spell]
+    if own and own.throttle then return own.throttle end
+    return kind.throttle and db[kind.throttle] or 0
+end
+
+local function Entry(kind, amount, spell, spellID, name, guid)
     local e = spare[#spare]
     if e then spare[#spare] = nil else e = {} end
     e.kind, e.amount, e.spell, e.spellID, e.name, e.guid = kind, amount, spell, spellID, name, guid
+    e.icon, e.notice = nil, nil
+    return e
+end
+
+-- Power gained (a notice): it shows at once, or collects for the page's seconds.
+function BT.Power(kind, amount, spell, icon)
+    if Off(kind) or Small(kind, amount) then return end
+    local seconds = Seconds(kind, nil)
+    if seconds <= 0 then return BT.Draw(kind, icon, nil, nil, amount, spell) end
+    local e = Entry(kind, amount, spell)
+    e.icon, e.notice, e.school, e.crit, e.partial, e.count, e.crits = icon, true, nil, nil, nil, 1, 0
+    Hold(e, seconds)
+end
+
+-- A hit, heal or miss: like ones merge in a 0.3 s window, or each shows at once
+-- with Merge off (or its spell's Never merge), or they collect for their seconds.
+-- A number under its kind's minimum shows nothing; a trailer whose switch is off
+-- is left out; a spell's own name for it is shown.
+function BT.Queue(kind, amount, spell, spellID, name, guid, school, crit, partial, partialAmount)
+    if Off(kind) or Small(kind, amount) then return end
+    if partial and TAIL_ON[partial] and not db[TAIL_ON[partial]] then partial, partialAmount = nil, nil end
+    local own = spell and db.spells[spell]
+    local e = Entry(kind, amount, own and own.rename or spell, spellID, name, guid)
     e.school, e.crit, e.partial, e.partialAmount = school, crit, partial, partialAmount
     e.count, e.crits = 1, crit and 1 or 0
-    if not db.merge then
+    local seconds = Seconds(kind, spell)
+    if seconds > 0 then return Hold(e, seconds) end
+    if not db.merge or own and own.noMerge then
         Show(e)
         spare[#spare + 1] = e
         return
@@ -343,6 +425,11 @@ function BT.Reset()
     end
     Clear(count)
     count = 0
+    for i = 1, heldN do
+        spare[#spare + 1] = held[i]
+        held[i] = nil
+    end
+    heldN = 0
 end
 local frame = CreateFrame("Frame")
 frame:RegisterEvent("PLAYER_ENTERING_WORLD")

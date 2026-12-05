@@ -72,7 +72,7 @@ local lastMana, manaArmed, healthArmed
 on.UNIT_POWER_UPDATE = function(_, power)
     if power ~= "MANA" then return end
     local mana, max = UnitPower("player", 0), UnitPowerMax("player", 0)
-    if db.manaGains and mana > lastMana then BT.Notice(KINDS.MANA_GAIN, mana - lastMana) end
+    if db.manaGains and mana > lastMana then BT.Power(KINDS.MANA_GAIN, mana - lastMana, "Mana") end
     lastMana = mana
     if db.alertLowMana and max > 0 then
         local low = mana < max * LOW_MANA

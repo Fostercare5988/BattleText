@@ -115,6 +115,13 @@ SettingsRegistrar:AddRegistrant(function()
     Switch(lines, "overkill", "Overkill", "A killing hit shows the damage beyond the target's health: \"(300 overkill)\".")
     Switch(lines, "hideOverheals", "Hide full overheals", "A heal that healed nothing (+0) does not show. "
         .. "A heal over time tick that healed nothing never shows.")
+    Header(ll, "Collect ticks")
+    Slider(lines, "throttleDots", "Damage over time", 0, 10, 1, "Ticks of one spell collect for this many seconds "
+        .. "and show as one line: \"312 [4 Hits]\". 0: each tick shows.")
+    Slider(lines, "throttleHots", "Heals over time", 0, 10, 1, "Ticks of one heal collect for this many seconds "
+        .. "and show as one line. 0: each tick shows.")
+    Slider(lines, "throttlePower", "Power gains", 0, 10, 1, "Gains of one power collect for this many seconds "
+        .. "and show as one line: \"+60 Energy\". 0: each shows.")
     Switch(lines, "merge", "Merge like lines", "Like lines within 0.3 seconds become one: \"420 [3 Hits, 1 Crit]\". "
         .. "Off: each shows at once.")
     Header(ll, "Partial effects")

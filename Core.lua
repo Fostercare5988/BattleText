@@ -15,6 +15,7 @@ BT.DEFAULTS = { enabled = true, minimap = true,
     size = 20, speed = 75, font = "INTER", icons = true,
     inMelee = true, inSpells = true, inDots = true, inMisses = true, inHeals = true, inHots = true,
     outMelee = true, outSpells = true, outDots = true, outMisses = true, outHeals = true, outHots = true,
+    throttleDots = 0, throttleHots = 0, throttlePower = 0,
     minDamage = 0, minHeals = 0, minPower = 0, numbers = "plain", overkill = false, merge = true, hideOverheals = true,
     tailAbsorb = true, tailBlock = true, tailResist = true, tailCrushing = true, tailGlancing = true, tailOverheal = true,
     auras = true, combat = true, power = true, combo = true, progress = true, honor = true, kills = true,
@@ -22,7 +23,7 @@ BT.DEFAULTS = { enabled = true, minimap = true,
     alertClearcasting = true, alertReady = true, alertCooldowns = false }
 -- Kept beside the page's keys: the areas' places, the minimap button's angle and
 -- the hidden spells (Filters.lua).
-local OWNED = { areas = "table", minimapAngle = "number", filters = "table" }
+local OWNED = { areas = "table", minimapAngle = "number", filters = "table", spells = "table" }
 -- Where a hidden spell's lines are hidden, in menu order (Combat.lua, Hidden).
 BT.WHERE = { { "all", "Everywhere" }, { "out", "Your hits" }, { "in", "Hits on you" }, { "notices", "Notices" } }
 local WHERE = {}
@@ -61,6 +62,19 @@ for i = #db.filters, 1, -1 do
     else
         if type(f.spellID) ~= "number" then f.spellID = nil end
         if type(f.school) ~= "number" then f.school = nil end
+    end
+end
+-- Per spell (the window's Spells tab): seconds to collect its lines, never merge,
+-- a name to show. An entry with nothing valid in it goes.
+db.spells = db.spells or {}
+for name, s in pairs(db.spells) do
+    if type(name) ~= "string" or type(s) ~= "table" then
+        db.spells[name] = nil
+    else
+        if type(s.throttle) ~= "number" or s.throttle < 0 then s.throttle = nil end
+        if s.noMerge ~= true then s.noMerge = nil end
+        if type(s.rename) ~= "string" or s.rename == "" then s.rename = nil end
+        if not (s.throttle or s.noMerge or s.rename) then db.spells[name] = nil end
     end
 end
 for name, at in pairs(db.areas or {}) do
