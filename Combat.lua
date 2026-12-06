@@ -52,6 +52,8 @@ BT.kinds = {
     KILL_NPC = K(N, "Killing Blow!%n", 0.333, 0.333, 1, 20, nil, true),
     EXTRA_ATTACK = K(N, "%s!", 1, 1, 0), RESURRECT = K(N, "Resurrected%n", 0.4, 1, 0.4),
     DURABILITY = K(N, "-Durability [%s]", 1, 0.25, 0.25),
+    LOOT = K(N, "+%a %s", 1, 1, 1), MONEY = K(N, "+%s", 1, 1, 1), EMOTE = K(N, "%s", 1, 0.502, 0.251),
+    ENEMY_BUFF = K(N, "+[%s]%n", 1, 0.25, 0.25),
     -- The alerts (the old triggers).
     WINDFURY = K(N, "Windfury!", 1, 1, 0, 26, nil, true), CLEARCASTING = K(N, "Clearcasting!", 1, 1, 0, 26, nil, true),
     LOW_HEALTH = K(N, "Low Health! (%a)", 1, 0.502, 0.502, 26), LOW_MANA = K(N, "Low Mana! (%a)", 0.502, 0.502, 1, 26),
@@ -69,7 +71,8 @@ local NOTICES = { DEBUFF = "auras", DEBUFF_STACK = "auras", BUFF = "auras", BUFF
     COMBAT_ENTER = "combat", COMBAT_LEAVE = "combat", POWER_GAIN = "power", POWER_LOSS = "power",
     CP = "combo", CP_FULL = "combo", XP = "progress", SKILL = "progress",
     HONOR = "honor", REP_GAIN = "honor", REP_LOSS = "honor", KILL_PLAYER = "kills", KILL_NPC = "kills",
-    EXTRA_ATTACK = "extras", RESURRECT = "extras", DURABILITY = "extras" }
+    EXTRA_ATTACK = "extras", RESURRECT = "extras", DURABILITY = "extras", LOOT = "loot", MONEY = "money",
+    EMOTE = "emotes", ENEMY_BUFF = "enemyBuffs" }
 local ROW = { HIT = "Melee", SPELL = "Spells", ENV = "Spells", DOT = "Dots", HEAL = "Heals", HOT = "Hots" }
 for name, kind in pairs(KINDS) do
     local side, what = string.match(name, "^(%u+)_(.+)$")
@@ -107,7 +110,8 @@ KINDS.POWER_GAIN.throttle, KINDS.MANA_GAIN.throttle = "throttlePower", "throttle
 -- from the defaults above, which stay in code (BT.base).
 local ALERTS = { WINDFURY = true, CLEARCASTING = true, LOW_HEALTH = true, LOW_MANA = true, READY = true, COOLDOWN = true }
 local LABELS = { INTERRUPT = "Interrupt", DISPEL = "Dispel", DISPEL_FAILED = "Dispel failed",
-    EXTRA_ATTACK = "Extra attacks", RESURRECT = "Resurrected", DURABILITY = "Durability lost", HIT = "Melee hit", SPELL = "Spell hit", DOT = "Damage over time", HEAL = "Heal", HOT = "Heal over time",
+    EXTRA_ATTACK = "Extra attacks", RESURRECT = "Resurrected", DURABILITY = "Durability lost", LOOT = "Loot",
+    MONEY = "Money", EMOTE = "Creature emotes", ENEMY_BUFF = "Buff on your enemy target", HIT = "Melee hit", SPELL = "Spell hit", DOT = "Damage over time", HEAL = "Heal", HOT = "Heal over time",
     ENV = "Falling, drowning, lava", DEBUFF = "Debuff gained", DEBUFF_STACK = "Debuff stacks", BUFF = "Buff gained",
     BUFF_STACK = "Buff stacks", BUFF_FADE = "Aura faded", COMBAT_ENTER = "+Combat", COMBAT_LEAVE = "-Combat",
     POWER_GAIN = "Power gained", POWER_LOSS = "Power drained", MANA_GAIN = "Mana gained (all mana gains)",
@@ -227,6 +231,7 @@ local function Hidden(spell, place, spellID, school)
     end
     return found and found[place] or false
 end
+BT.Hidden = Hidden -- the cooldown notices (Notices.lua)
 -- A changed list is worked out again at each spell's next line.
 function BT.FiltersChanged() table.wipe(hidden) end
 
@@ -359,9 +364,19 @@ handlers.SPELL_DURABILITY_DAMAGE_ALL = function()
     if dstGUID == me then BT.Notice(KINDS.DURABILITY, nil, "All items") end
 end
 
+-- A buff your hostile target gains, with its name.
+local function EnemyBuff()
+    if v4 ~= "BUFF" or dstGUID ~= UnitGUID("target") or bit.band(dstFlags or 0, COMBATLOG_OBJECT_REACTION_HOSTILE) == 0
+        or not v2 or Hidden(v2, "notices", v1) then return end
+    BT.Notice(KINDS.ENEMY_BUFF, nil, v2, dstName, C_Spell.GetSpellTexture(v1))
+end
+
 -- Your auras: auraType, then the stacks after a gain or a loss. A lost stack is no fade.
 local function Aura()
-    if dstGUID ~= me then return end
+    if dstGUID ~= me then
+        if sub == "SPELL_AURA_APPLIED" and db.enemyBuffs then EnemyBuff() end
+        return
+    end
     local spell = v2 or (v1 and v1 ~= 0 and GetSpellInfo(v1)) or nil
     if not spell or Hidden(spell, "notices", v1) then return end
     local kind
@@ -409,7 +424,8 @@ function BT.Listen()
     if db.enabled then log:RegisterEvent("COMBAT_LOG_EVENT") else log:UnregisterEvent("COMBAT_LOG_EVENT") end
 end
 
--- At login: the filter, set once (it stays over /reload), and your GUID.
+-- At login: the filter, set once (it stays over /reload), and your GUID. Your
+-- target's new auras come too (a mask of the TARGET bit alone, ### CombatLogAddFilter).
 local frame = CreateFrame("Frame")
 frame:RegisterEvent("PLAYER_LOGIN")
 frame:RegisterEvent("PLAYER_ENTERING_WORLD")
@@ -420,6 +436,7 @@ frame:SetScript("OnEvent", function(_, event)
         CombatLogResetFilter()
         CombatLogAddFilter(SUBEVENTS, COMBATLOG_FILTER_ME)
         CombatLogAddFilter(SUBEVENTS, nil, COMBATLOG_FILTER_ME)
+        CombatLogAddFilter("SPELL_AURA_APPLIED", nil, COMBATLOG_OBJECT_TARGET)
         BT.Listen()
     end
 end)

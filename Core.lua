@@ -19,8 +19,9 @@ BT.DEFAULTS = { enabled = true, minimap = true,
     minDamage = 0, minHeals = 0, minPower = 0, numbers = "plain", overkill = false, merge = true, hideOverheals = true,
     tailAbsorb = true, tailBlock = true, tailResist = true, tailCrushing = true, tailGlancing = true, tailOverheal = true,
     auras = true, combat = true, power = true, combo = true, progress = true, honor = true, kills = true, extras = true,
+    loot = false, lootQuality = 1, money = false, emotes = false, enemyBuffs = false,
     manaGains = true, alertWindfury = true, alertLowHealth = false, alertLowMana = true,
-    alertClearcasting = true, alertReady = true, alertCooldowns = false }
+    alertClearcasting = true, alertReady = true, alertCooldowns = false, cooldownMin = 3 }
 -- Kept beside the page's keys: the areas' places, the minimap button's angle and
 -- the hidden spells (Filters.lua).
 local OWNED = { areas = "table", minimapAngle = "number", filters = "table", spells = "table", kinds = "table" }

@@ -74,8 +74,10 @@ SettingsRegistrar:AddRegistrant(function()
     Switch(category, "alertClearcasting", "Clearcasting!", "When Clearcasting lands on you, in place of its own line.", Clearcasts)
     Switch(category, "alertReady", "Ready alerts", "Riposte!, Overpower!, Execute! and the like, the moment the "
         .. "spell can be used on your target. Only for spells you know.", KnowsReady)
-    Switch(category, "alertCooldowns", "Cooldowns ready", "\"Vanish ready!\" when one of your spells comes off a "
-        .. "cooldown of 3 seconds or more. The global cooldown never counts.")
+    Switch(category, "alertCooldowns", "Cooldowns ready", "\"Vanish ready!\" when one of your spells or items "
+        .. "(a trinket, a potion) comes off its cooldown. The global cooldown never counts; a spell hidden in "
+        .. "notices (Hidden spells) says nothing.")
+    Slider(category, "cooldownMin", "Shortest cooldown", 2, 60, 1, "Seconds: a shorter cooldown never says ready.")
     -- Not greyed by the master switch: the button turns BattleText on again.
     local minimap = Setting(category, "minimap", "Minimap button")
     Settings.CreateCheckbox(category, minimap,
@@ -148,6 +150,16 @@ SettingsRegistrar:AddRegistrant(function()
     Switch(lines, "kills", "Killing blows", "Killing Blow! with the name.")
     Switch(lines, "extras", "Extra attacks and more", "Sword Specialization!, Resurrected (Halfwit), "
         .. "and gear worn down by a spell.")
+    Switch(lines, "loot", "Loot", "+2 [Linen Cloth] for each item you loot, receive or make.")
+    Row(Settings.CreateDropdown(lines, Setting(lines, "lootQuality", "Loot from"), function()
+        local c = Settings.CreateControlTextContainer()
+        for i, name in ipairs({ "Poor", "Common", "Uncommon", "Rare", "Epic" }) do c:Add(i - 1, name) end
+        return c:GetData()
+    end, "Items of a lower quality do not show."), lines)
+    Switch(lines, "money", "Money", "The money you gain, in coins.")
+    Switch(lines, "emotes", "Creature emotes", "What creatures and bosses do: \"Defias Thug attempts to run away in fear!\"")
+    Switch(lines, "enemyBuffs", "Your enemy target's buffs", "+[Blessing of Protection] (Halfwit) when your "
+        .. "hostile target gains a buff.")
 end)
 
 -- /bt opens the page; /bt on, off, test, move, lines, areas, filters and spells do the rest.

@@ -1,5 +1,5 @@
--- Notices: combat state, combo points, XP, reputation, honor and skill-ups, and
--- the alerts that read your health, mana and spells. Unit events are registered
+-- Notices: combat state, combo points, XP, reputation, honor, skill-ups, loot,
+-- money and creature emotes, and the alerts that read your health, mana and spells. Unit events are registered
 -- only while a switch needs them, and nothing but login and the spellbook while
 -- BattleText is off.
 local _, BT = ...
@@ -64,6 +64,55 @@ end
 on.CHAT_MSG_SKILL = function(text)
     local skill, rank = string.match(text or "", SKILL_UP)
     if skill then BT.Notice(KINDS.SKILL, tonumber(rank), skill) end
+end
+
+-- GAP: no event names an item you receive (ITEM_PUSH names a bag and an icon), so
+-- the game's own lines are read. A DLL should fire ITEM_RECEIVED(itemID, quantity).
+-- The lines with a count first: the one without would take "x2" into the link.
+local LOOTS = { Pattern(LOOT_ITEM_SELF_MULTIPLE), Pattern(LOOT_ITEM_SELF), Pattern(LOOT_ITEM_PUSHED_SELF_MULTIPLE),
+    Pattern(LOOT_ITEM_PUSHED_SELF), Pattern(LOOT_ITEM_CREATED_SELF_MULTIPLE), Pattern(LOOT_ITEM_CREATED_SELF) }
+on.CHAT_MSG_LOOT = function(text)
+    for _, pattern in ipairs(LOOTS) do
+        local link, n = string.match(text or "", pattern)
+        if link then
+            local id = tonumber(string.match(link, "item:(%d+)"))
+            local quality = id and C_Item.GetItemQualityByID(id)
+            if not quality or quality >= db.lootQuality then
+                BT.Notice(KINDS.LOOT, tonumber(n) or 1, link, nil, id and GetItemIcon(id))
+            end
+            return
+        end
+    end
+end
+
+-- Money: each rise, in coins (### GetCoinTextureString).
+local lastMoney
+on.PLAYER_MONEY = function()
+    local money = GetMoney()
+    if lastMoney and money > lastMoney then BT.Notice(KINDS.MONEY, nil, GetCoinTextureString(money - lastMoney)) end
+    lastMoney = money
+end
+
+-- Creature and boss emotes, with the creature's name (FrameXML ChatFrame.lua:1494
+-- fills the %s the same way); the same line again within a second is left out.
+local lastEmote, lastEmoteAt = nil, 0
+local function Emote(text, sender)
+    if not text then return end
+    text = string.gsub(text, "%%s", (string.gsub(sender or "", "%%", "%%%%")))
+    local now = GetTime()
+    if text == lastEmote and now - lastEmoteAt < 1 then return end
+    lastEmote, lastEmoteAt = text, now
+    BT.Notice(KINDS.EMOTE, nil, text)
+end
+on.CHAT_MSG_MONSTER_EMOTE, on.CHAT_MSG_RAID_BOSS_EMOTE = Emote, Emote
+-- Their events only while their row is on.
+local BY_ROW = { CHAT_MSG_LOOT = "loot", PLAYER_MONEY = "money", CHAT_MSG_MONSTER_EMOTE = "emotes",
+    CHAT_MSG_RAID_BOSS_EMOTE = "emotes" }
+local function Rows()
+    for event, row in pairs(BY_ROW) do
+        if db.enabled and db[row] then frame:RegisterEvent(event) else frame:UnregisterEvent(event) end
+    end
+    lastMoney = GetMoney()
 end
 
 -- Mana (in every form: UnitPower with type 0) and health; an alert shows when the
@@ -161,13 +210,24 @@ Recheck = function()
 end
 
 -- Cooldown notices (MSBT's; the user's choice 2026-11-29, off until turned on): a
--- spell you cast whose base cooldown is 3 s or more (### GetSpellBaseCooldown)
--- says "<Spell> ready!" when its cooldown ends. A cooldown that starts later
--- (Stealth's, when you leave stealth) is waited for; one that ends early
--- (Preparation) shows at once. One timer, for the soonest end; none while off.
-local MIN_COOLDOWN = 3
-local cast, due, armed = {}, {}, nil -- cast: its cooldown not seen yet; due: spell ID -> its end; the timer's time
+-- spell you cast whose base cooldown is the page's seconds or more (### GetSpellBaseCooldown)
+-- says "<Spell> ready!" when its cooldown ends, and an item you used (a trinket, a
+-- potion) "<Item> ready!" when its own does. A cooldown that starts later
+-- (Stealth's, when you leave stealth; a potion's, out of combat) is waited for; one
+-- that ends early (Preparation) shows at once. A spell hidden in notices says
+-- nothing. One timer, for the soonest end; none while off.
+local cast, due, armed = {}, {}, nil -- cast: spell ID -> when, its cooldown not seen yet; due: spell ID -> its end; the timer's time
+local items = {} -- spell ID -> the item it was used from
 local Due
+-- Seconds left; nil while an item's cooldown waits to start (### GetItemCooldown: enable 0).
+local function Left(id)
+    local item = items[id]
+    if not item then return CooldownLeft(id) end
+    local start, duration, enable = GetItemCooldown(item)
+    if enable == 0 then return nil end
+    if duration < db.cooldownMin then return 0 end
+    return start + duration - GetTime()
+end
 local function Arm()
     local soonest
     for _, ends in pairs(due) do
@@ -180,18 +240,23 @@ local function Arm()
 end
 local function See()
     local now = GetTime()
-    for id in pairs(cast) do
-        local left = CooldownLeft(id)
-        if left > 0 then cast[id], due[id] = nil, now + left end
+    for id, at in pairs(cast) do
+        local left = Left(id)
+        if left and left > 0 then cast[id], due[id] = nil, now + left
+        elseif left == 0 and items[id] and now - at > 1 then cast[id], items[id] = nil, nil end -- no cooldown (food)
     end
     for id in pairs(due) do
-        local left = CooldownLeft(id)
-        if left > 0 then
+        local left = Left(id)
+        if left and left > 0 then
             due[id] = now + left
-        else
+        elseif left then
             due[id] = nil
-            local name, _, icon = GetSpellInfo(id)
-            if name then BT.Notice(KINDS.COOLDOWN, nil, name, nil, icon) end
+            local item, name, icon, _ = items[id]
+            if item then name, icon = GetItemInfo(item), GetItemIcon(item) else name, _, icon = GetSpellInfo(id) end
+            items[id] = nil
+            if name and not BT.Hidden(name, "notices", not item and id or nil) then
+                BT.Notice(KINDS.COOLDOWN, nil, name, nil, icon)
+            end
         end
     end
     Arm()
@@ -200,23 +265,36 @@ Due = function()
     armed = nil
     See()
 end
+-- An item's spell carries its item in NamPower's spell history (### GetSpellIdCooldown).
+-- UNVERIFIED: test in game, that the item is there when the cast succeeds:
+-- /run local c = GetSpellIdCooldown(441) print(c.itemId) after a Healing Potion
 on.UNIT_SPELLCAST_SUCCEEDED = function(_, _, id)
-    local base = id and GetSpellBaseCooldown(id)
-    if base and base >= MIN_COOLDOWN * 1000 and not due[id] then
-        cast[id] = true
+    if not id or due[id] then return end
+    local item = GetSpellIdCooldown(id).itemId
+    if item and item ~= 0 then
+        items[id], cast[id] = item, GetTime()
+        return See()
+    end
+    local base = GetSpellBaseCooldown(id)
+    if base and base >= db.cooldownMin * 1000 then
+        cast[id] = GetTime()
         See()
     end
 end
 on.SPELL_UPDATE_COOLDOWN = function() See() end
+on.BAG_UPDATE_COOLDOWN = on.SPELL_UPDATE_COOLDOWN
 local function Cooldowns()
     if db.enabled and db.alertCooldowns then
         frame:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
         frame:RegisterEvent("SPELL_UPDATE_COOLDOWN")
+        frame:RegisterEvent("BAG_UPDATE_COOLDOWN")
     else
         frame:UnregisterEvent("UNIT_SPELLCAST_SUCCEEDED")
         frame:UnregisterEvent("SPELL_UPDATE_COOLDOWN")
+        frame:UnregisterEvent("BAG_UPDATE_COOLDOWN")
         table.wipe(cast)
         table.wipe(due)
+        table.wipe(items)
     end
 end
 
@@ -226,6 +304,7 @@ on.PLAYER_LOGIN = function()
     Units()
     Ready()
     Cooldowns()
+    Rows()
 end
 on.PLAYER_ENTERING_WORLD = function()
     ReadXP()
@@ -237,7 +316,8 @@ end
 -- spell events only while their switch is on (Units, Ready, Cooldowns).
 local ALWAYS = { PLAYER_LOGIN = true, PLAYER_ENTERING_WORLD = true, SPELLS_CHANGED = true }
 local BY_SWITCH = { UNIT_POWER_UPDATE = true, UNIT_HEALTH = true, SPELL_UPDATE_USABLE = true,
-    UNIT_SPELLCAST_SUCCEEDED = true, SPELL_UPDATE_COOLDOWN = true }
+    UNIT_SPELLCAST_SUCCEEDED = true, SPELL_UPDATE_COOLDOWN = true, BAG_UPDATE_COOLDOWN = true }
+for event in pairs(BY_ROW) do BY_SWITCH[event] = true end
 local function Register()
     for event in pairs(on) do
         if ALWAYS[event] or db.enabled and not BY_SWITCH[event] then frame:RegisterEvent(event)
@@ -248,11 +328,13 @@ Register()
 
 BT.apply.manaGains, BT.apply.alertLowMana, BT.apply.alertLowHealth = Units, Units, Units
 BT.apply.alertReady, BT.apply.alertCooldowns = Ready, Cooldowns
+BT.apply.loot, BT.apply.money, BT.apply.emotes = Rows, Rows, Rows
 function BT.apply.enabled()
     BT.Listen()
     Register()
     Units()
     Ready()
     Cooldowns()
+    Rows()
     if not db.enabled then BT.Reset() end
 end
