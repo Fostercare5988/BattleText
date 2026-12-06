@@ -2,7 +2,7 @@
 -- it ("Animation"), so no Lua runs between messages. Lines about you and your
 -- attacks wait 0.3 s, and like lines merge into one (the page's Merge); notices
 -- show at once. Size, font, speed and icons are the page's.
--- UNVERIFIED: test in game, the Scale pop on a font string (read from API.md only).
+-- UNVERIFIED: test in game, the Scale pop on a font string (read from Animation.md only).
 local _, BT = ...
 local db = BattleTextDB
 
@@ -45,7 +45,7 @@ local TAIL_KEY = { 1, 2, 3, ABSORB = 4, BLOCK = 5, RESIST = 6, CRUSHING = 7, GLA
 -- Each partial trailer's switch (the Lines page); overkill has its own row.
 local TAIL_ON = { ABSORB = "tailAbsorb", BLOCK = "tailBlock", RESIST = "tailResist", CRUSHING = "tailCrushing",
     GLANCING = "tailGlancing", OVERHEAL = "tailOverheal", OVERKILL = "overkill" }
--- The page's number styles: the amount written by the game's own helpers (API.md).
+-- The page's number styles: the amount written by the game's own helpers (Localization.md).
 local NUMBERS = { group = BreakUpLargeNumbers, short = AbbreviateNumbers }
 
 -- A line's text is one format the engine fills (fontstring:SetFormattedText), so a

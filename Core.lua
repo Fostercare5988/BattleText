@@ -1,7 +1,7 @@
 -- BattleText: your own fight as text that scrolls up beside your character
 -- (hits on you on the left, your hits on the right, notices above) and a few
 -- short alerts. Its pages are in ClassicAPI's Settings window (AddOn Options, or /bt).
--- Doc headings are ClassicAPI's docs/API.md; "FrameXML" is the client's own code.
+-- Doc headings are ClassicAPI's docs/api; "FrameXML" is the client's own code.
 if not CLASSIC_API_VERSION then error("BattleText needs ClassicAPI.", 0) end
 if not GetNampowerVersion then error("BattleText needs NamPower.", 0) end
 

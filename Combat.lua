@@ -329,7 +329,7 @@ end
 handlers.SPELL_DRAIN, handlers.SPELL_PERIODIC_DRAIN, handlers.SPELL_LEECH, handlers.SPELL_PERIODIC_LEECH = Drain, Drain, Drain, Drain
 
 -- An interrupt: the spell that did it, then the one it stopped (extraSpellId,
--- extraSpellName; API.md, the combat log). The line names the stopped spell.
+-- extraSpellName; CombatLog.md and Events.md). The line names the stopped spell.
 -- On some servers a kick that also hits (Kick, Pummel, Earth Shock) sends none.
 handlers.SPELL_INTERRUPT = function()
     local side, name, guid = Other()

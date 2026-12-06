@@ -21,7 +21,7 @@ local function Drag()
     Place()
 end
 
--- The menu (API.md, Menus and dropdowns).
+-- The menu (XMLUtil.md, Menus and dropdowns).
 local function Shown() return db.enabled end
 local function Menu(_, root)
     root:CreateTitle("BattleText")
