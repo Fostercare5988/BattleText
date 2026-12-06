@@ -27,7 +27,7 @@ BT.DEFAULTS = { enabled = true, minimap = true,
 -- Kept beside the page's keys: the areas' places, the minimap button's angle and
 -- the hidden spells (Filters.lua).
 local OWNED = { areas = "table", minimapAngle = "number", filters = "table", spells = "table", kinds = "table",
-    triggers = "table" }
+    triggers = "table", profile = "string" }
 -- The BattleText window's tabs (Window.lua): key, tab, the main page's button,
 -- its tooltip and the /bt word that opens it.
 BT.TABS = {
@@ -41,6 +41,8 @@ BT.TABS = {
     { "triggers", "Triggers", "Triggers", "Lines of your own: when an aura comes or goes, health or power falls, "
         .. "a spell lights up, you dodge or crit, or your target casts; with their text, colour, area and sound.",
         "triggers" },
+    { "profiles", "Profiles", "Profiles", "Named sets of every setting: switch between them, copy one, or move one "
+        .. "to another account as a line of text.", "profiles" },
 }
 BT.watch = {} -- the triggers by when (Triggers.lua); Combat.lua asks it before BT.Fire
 -- The sounds a line or trigger can play: files the 1.12.1 client has (read in its

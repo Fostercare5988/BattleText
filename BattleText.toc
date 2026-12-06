@@ -3,11 +3,12 @@
 ## Notes: Your fight as text that scrolls up beside your character, with a few short alerts
 ## Author: Fostercare5988
 ## X-Maintainer: Fostercare5988
-## Version: 1.5.0
+## Version: 1.6.0
 ## IconTexture: Interface\AddOns\BattleText\media\BattleText-Icon
-## SavedVariables: BattleTextDB
+## SavedVariables: BattleTextDB, BattleTextProfiles
 ## LoadSavedVariablesFirst: 1
 Core.lua
+Profiles.lua
 Display.lua
 Combat.lua
 Triggers.lua
@@ -15,4 +16,5 @@ Notices.lua
 Page.lua
 Window.lua
 WindowTriggers.lua
+WindowProfiles.lua
 Minimap.lua
