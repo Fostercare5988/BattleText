@@ -1,17 +1,17 @@
 -- The BattleText window: what the Settings window cannot draw (a list editor; Auras'
--- List.lua pattern). Four tabs: Lines (each kind of line: on, area, text, colour,
+-- List.lua pattern). Its tabs (BT.TABS, Core.lua): Lines (each kind of line: on, area, text, colour,
 -- sizes, pop; Combat.lua applies them), Areas (the three and the player's own: path,
 -- side, height, speed, font, size, outline, transparency, crits; Core.lua), Hidden
 -- spells (Combat.lua, Hidden) and Spells (a spell's own seconds to collect, Never
--- merge and name; Display.lua). The Lines page and /bt lines, /bt areas, /bt filters,
--- /bt spells open it.
+-- merge and name; Display.lua); Triggers is WindowTriggers.lua, with the helpers
+-- here (BT.ui). The main page's buttons and each tab's /bt word open it.
 local _, BT = ...
 local db = BattleTextDB
 
 local ROWS, ROW = 12, 24
 
 local win = CreateFrame("Frame", "BattleTextWindow", UIParent)
-win:SetWidth(540); win:SetHeight(110 + ROWS * ROW + 40)
+win:SetWidth(600); win:SetHeight(110 + ROWS * ROW + 40)
 win:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
 win:SetFrameStrata("DIALOG")
 win:SetBackdrop({ bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
@@ -70,6 +70,30 @@ local function Label(parent, text, template)
     return fs
 end
 local function Trim(text) return string.match(text or "", "^%s*(.-)%s*$") end
+-- The game's colour picker (FrameXML ColorPickerFrame.xml, UIDropDownMenu.lua:816):
+-- set(r, g, b) at each change, and with the old colour on Cancel.
+local function PickColour(r, g, b, set)
+    ColorPickerFrame.func = function() set(ColorPickerFrame:GetColorRGB()) end
+    ColorPickerFrame.hasOpacity, ColorPickerFrame.opacityFunc = nil, nil
+    ColorPickerFrame.cancelFunc = function(old) set(old.r, old.g, old.b) end
+    ColorPickerFrame.previousValues = { r = r, g = g, b = b }
+    ColorPickerFrame:SetColorRGB(r, g, b)
+    ShowUIPanel(ColorPickerFrame)
+end
+-- A menu of the sounds (BT.SOUNDS): None first; a pick plays it once.
+local function SoundMenu(parent, width, tip, get, set)
+    local dd = Dropdown(parent, width, tip)
+    dd:SetupMenu(function(_, root)
+        root:CreateRadio("None", function() return get() == nil end, function() set(nil) end, 0)
+        for n, s in ipairs(BT.SOUNDS) do
+            root:CreateRadio(s[2], function() return get() == s[1] end, function()
+                set(s[1])
+                PlaySoundFile(s[3], "Master")
+            end, n)
+        end
+    end)
+    return dd
+end
 
 -- The tabs: one page each; the tab shown is greyed.
 local TABS = BT.TABS
@@ -88,8 +112,9 @@ for i, t in ipairs(TABS) do
     page:Hide()
     page:EnableMouseWheel(true)
     pages[t[1]] = page
-    local tab = Button(win, t[2], 118, function() Open(t[1]) end)
-    tab:SetPoint("TOPLEFT", win, "TOPLEFT", 22 + (i - 1) * 122, -36)
+    local width = math.floor((600 - 44) / #TABS)
+    local tab = Button(win, t[2], width - 4, function() Open(t[1]) end)
+    tab:SetPoint("TOPLEFT", win, "TOPLEFT", 22 + (i - 1) * width, -36)
     tabs[t[1]] = tab
 end
 
@@ -373,22 +398,12 @@ local swatchColour = swatch:CreateTexture(nil, "ARTWORK")
 swatchColour:SetAllPoints(swatch)
 swatchColour:SetTexture("Interface\\Buttons\\WHITE8X8")
 Tip(swatch, "Click to pick the line's colour. A spell's damage keeps its school's colour.")
--- The game's colour picker (FrameXML ColorPickerFrame.xml, UIDropDownMenu.lua:816).
 swatch:SetScript("OnClick", function()
     local kind = picked
-    local function Picked()
-        local r, g, b = ColorPickerFrame:GetColorRGB()
+    PickColour(kind.r, kind.g, kind.b, function(r, g, b)
         BT.SetKind(kind.id, "r", r); BT.SetKind(kind.id, "g", g); BT.SetKind(kind.id, "b", b)
         Draw()
-    end
-    ColorPickerFrame.func, ColorPickerFrame.hasOpacity, ColorPickerFrame.opacityFunc = Picked, nil, nil
-    ColorPickerFrame.cancelFunc = function(old)
-        BT.SetKind(kind.id, "r", old.r); BT.SetKind(kind.id, "g", old.g); BT.SetKind(kind.id, "b", old.b)
-        Draw()
-    end
-    ColorPickerFrame.previousValues = { r = kind.r, g = kind.g, b = kind.b }
-    ColorPickerFrame:SetColorRGB(kind.r, kind.g, kind.b)
-    ShowUIPanel(ColorPickerFrame)
+    end)
 end)
 local function SizeMenu(field, y, caption, tip)
     Caption(caption, y)
@@ -408,14 +423,19 @@ BT.menus.area, BT.menus.size, BT.menus.critSize = areaMenu, sizeMenu, critMenu
 Caption("Pop", -186)
 local popCheck = Check(panel, function(on) Set("pop", on) end, "It pops in the middle of its area, as a crit does.")
 At(popCheck, -182, 92)
-local reset = Button(panel, "Reset", 70, function() BT.ResetKind(picked.id); Draw() end, "Its text, colour, sizes and place as they came.")
-At(reset, -220, 0)
+Caption("Sound", -216)
+local soundMenu = SoundMenu(panel, 150, "A sound each time the line shows.",
+    function() return picked and picked.sound end, function(key) Set("sound", key) end)
+At(soundMenu, -214)
+local reset = Button(panel, "Reset", 70, function() BT.ResetKind(picked.id); Draw() end, "Its text, colour, sizes, place and sound as they came.")
+At(reset, -250, 0)
 local preview = Button(panel, "Preview", 70, function()
     local kind = picked
     if db.enabled then BT.Draw(kind, BT.SWORDS, nil, nil, 1234, "Sinister Strike", kind.named and "Halfwit" or nil) end
 end, "Show it once in its area.")
-At(preview, -220, 76)
-BT.kindPanel = { text = textBox, swatch = swatchColour, colour = swatch, pop = popCheck, reset = reset, preview = preview }
+At(preview, -250, 76)
+BT.kindPanel = { text = textBox, swatch = swatchColour, colour = swatch, pop = popCheck, reset = reset, preview = preview,
+    sound = soundMenu }
 
 Draw = function()
     table.wipe(kinds)
@@ -441,7 +461,7 @@ Draw = function()
     panel:SetShown(picked ~= nil)
     if picked then
         panelTitle:SetText(picked.label)
-        areaMenu:GenerateMenu(); sizeMenu:GenerateMenu(); critMenu:GenerateMenu()
+        areaMenu:GenerateMenu(); sizeMenu:GenerateMenu(); critMenu:GenerateMenu(); soundMenu:GenerateMenu()
         textBox:SetText(picked.text)
         swatchColour:SetVertexColor(picked.r, picked.g, picked.b)
         popCheck:SetChecked(picked.pop)
@@ -546,7 +566,12 @@ AreaDraw = function()
 end
 ap.Draw = AreaDraw
 
--- Opens the window on a tab: "lines", "areas", "hidden" or "spells".
+-- For the other tabs' files (WindowTriggers.lua).
+BT.ui = { Tip = Tip, Button = Button, Dropdown = Dropdown, Check = Check, Box = Box, Label = Label, Trim = Trim,
+    Scroller = Scroller, PickColour = PickColour, SoundMenu = SoundMenu, Areas = Areas, pages = pages,
+    ROWS = ROWS, ROW = ROW, SIZES = SIZES }
+
+-- Opens the window on a tab (BT.TABS).
 function BT.Window(tab)
     win:Show()
     Open(tab or "lines")

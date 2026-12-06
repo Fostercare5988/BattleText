@@ -5,7 +5,6 @@
 local _, BT = ...
 local db = BattleTextDB
 local KINDS = BT.kinds
-local LOW_HEALTH, LOW_MANA = 0.4, 0.35 -- the old triggers' thresholds
 local HEALTH_ICON = "Interface\\Icons\\Spell_Holy_SealOfSacrifice"
 
 local frame = CreateFrame("Frame")
@@ -124,7 +123,7 @@ on.UNIT_POWER_UPDATE = function(_, power)
     if db.manaGains and mana > lastMana then BT.Power(KINDS.MANA_GAIN, mana - lastMana, "Mana") end
     lastMana = mana
     if db.alertLowMana and max > 0 then
-        local low = mana < max * LOW_MANA
+        local low = mana < max * db.lowMana / 100
         if low and manaArmed then BT.Notice(KINDS.LOW_MANA, mana) end
         manaArmed = not low
     end
@@ -132,7 +131,7 @@ end
 on.UNIT_HEALTH = function()
     local health, max = UnitHealth("player"), UnitHealthMax("player")
     if max <= 0 then return end
-    local low = health < max * LOW_HEALTH
+    local low = health < max * db.lowHealth / 100
     -- health > 0: the hit that kills you is no alert.
     if low and healthArmed and health > 0 then BT.Notice(KINDS.LOW_HEALTH, health, nil, nil, HEALTH_ICON) end
     healthArmed = not low
@@ -141,13 +140,13 @@ end
 local function Units()
     if db.enabled and BT.hasMana and (db.manaGains or db.alertLowMana) then
         lastMana = UnitPower("player", 0)
-        manaArmed = lastMana >= UnitPowerMax("player", 0) * LOW_MANA
+        manaArmed = lastMana >= UnitPowerMax("player", 0) * db.lowMana / 100
         frame:RegisterUnitEvent("UNIT_POWER_UPDATE", "player")
     else
         frame:UnregisterEvent("UNIT_POWER_UPDATE")
     end
     if db.enabled and db.alertLowHealth then
-        healthArmed = UnitHealth("player") >= UnitHealthMax("player") * LOW_HEALTH
+        healthArmed = UnitHealth("player") >= UnitHealthMax("player") * db.lowHealth / 100
         frame:RegisterUnitEvent("UNIT_HEALTH", "player")
     else
         frame:UnregisterEvent("UNIT_HEALTH")
@@ -327,6 +326,7 @@ end
 Register()
 
 BT.apply.manaGains, BT.apply.alertLowMana, BT.apply.alertLowHealth = Units, Units, Units
+BT.apply.lowMana, BT.apply.lowHealth = Units, Units
 BT.apply.alertReady, BT.apply.alertCooldowns = Ready, Cooldowns
 BT.apply.loot, BT.apply.money, BT.apply.emotes = Rows, Rows, Rows
 function BT.apply.enabled()
@@ -336,5 +336,6 @@ function BT.apply.enabled()
     Ready()
     Cooldowns()
     Rows()
+    BT.TriggersChanged()
     if not db.enabled then BT.Reset() end
 end

@@ -22,10 +22,12 @@ BT.DEFAULTS = { enabled = true, minimap = true,
     auras = true, combat = true, power = true, combo = true, progress = true, honor = true, kills = true, extras = true,
     loot = false, lootQuality = 1, money = false, emotes = false, enemyBuffs = false,
     manaGains = true, alertWindfury = true, alertLowHealth = false, alertLowMana = true,
-    alertClearcasting = true, alertReady = true, alertCooldowns = false, cooldownMin = 3 }
+    alertClearcasting = true, alertReady = true, alertCooldowns = false, cooldownMin = 3,
+    lowHealth = 40, lowMana = 35 }
 -- Kept beside the page's keys: the areas' places, the minimap button's angle and
 -- the hidden spells (Filters.lua).
-local OWNED = { areas = "table", minimapAngle = "number", filters = "table", spells = "table", kinds = "table" }
+local OWNED = { areas = "table", minimapAngle = "number", filters = "table", spells = "table", kinds = "table",
+    triggers = "table" }
 -- The BattleText window's tabs (Window.lua): key, tab, the main page's button,
 -- its tooltip and the /bt word that opens it.
 BT.TABS = {
@@ -36,7 +38,30 @@ BT.TABS = {
         .. "hits on you or notices.", "filters" },
     { "spells", "Spells", "Spells", "A spell's own seconds to collect its lines, Never merge, and a name to show.",
         "spells" },
+    { "triggers", "Triggers", "Triggers", "Lines of your own: when an aura comes or goes, health or power falls, "
+        .. "a spell lights up, you dodge or crit, or your target casts; with their text, colour, area and sound.",
+        "triggers" },
 }
+BT.watch = {} -- the triggers by when (Triggers.lua); Combat.lua asks it before BT.Fire
+-- The sounds a line or trigger can play: files the 1.12.1 client has (read in its
+-- sound.MPQ and patch.MPQ, 2026-12-06), played by PlaySoundFile.
+BT.SOUNDS = {
+    { "raid", "Raid warning", "Sound\\Interface\\RaidWarning.wav" },
+    { "ready", "Ready check", "Sound\\Interface\\ReadyCheck.wav" },
+    { "pvp", "PvP warning", "Sound\\Interface\\PVPWarning.wav" },
+    { "ping", "Map ping", "Sound\\Interface\\MapPing.wav" },
+    { "whisper", "Whisper", "Sound\\Interface\\iTellMessage.wav" },
+    { "friend", "Friend online", "Sound\\Interface\\FriendJoin.wav" },
+    { "levelup", "Level up", "Sound\\Interface\\LevelUp.wav" },
+    { "gems", "Gems", "Sound\\Interface\\PickUp\\PutDownGems.wav" },
+    { "bell", "Bell", "Sound\\Doodad\\BellTollAlliance.wav" },
+    { "bell2", "Deep bell", "Sound\\Doodad\\BellTollHorde.wav" },
+    { "gong", "Gong", "Sound\\Doodad\\G_GongTroll01.wav" },
+    { "chime", "Chime", "Sound\\Spells\\ShaysBell.wav" },
+    { "fizzle", "Fizzle", "Sound\\Spells\\Fizzle\\FizzleFireA.wav" },
+}
+BT.SOUND = {}
+for _, s in ipairs(BT.SOUNDS) do BT.SOUND[s[1]] = s[3] end
 -- Where a hidden spell's lines are hidden, in menu order (Combat.lua, Hidden).
 BT.WHERE = { { "all", "Everywhere" }, { "out", "Your hits" }, { "in", "Hits on you" }, { "notices", "Notices" } }
 local WHERE = {}
@@ -222,6 +247,7 @@ function BT.DeleteArea(name)
     BT.areas[name], db.areas[name] = nil, nil
     if handles[name] then handles[name]:Hide(); handles[name] = nil end
     if BT.AreaGone then BT.AreaGone(name) end
+    if BT.TriggerAreaGone then BT.TriggerAreaGone(name) end
 end
 
 -- Move text areas: a handle on each area. Drag one to move its area; right-click

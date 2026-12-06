@@ -121,7 +121,7 @@ local LABELS = { INTERRUPT = "Interrupt", DISPEL = "Dispel", DISPEL_FAILED = "Di
     CLEARCASTING = "Clearcasting!", LOW_HEALTH = "Low Health!", LOW_MANA = "Low Mana!", READY = "Ready alerts",
     COOLDOWN = "Cooldown ready" }
 local EDIT = { on = "boolean", area = "string", text = "string", r = "number", g = "number", b = "number",
-    size = "number", critSize = "number", pop = "boolean" }
+    size = "number", critSize = "number", pop = "boolean", sound = "string" }
 BT.base = {}
 for key, kind in pairs(KINDS) do
     local side, what = string.match(key, "^(%u+)_(.+)$")
@@ -153,6 +153,7 @@ local function Valid(key, field, value)
     if type(value) ~= EDIT[field] or value == BT.base[key][field] then return false end
     if field == "area" then return BT.areas[value] ~= nil end
     if field == "text" then return BT.TextOK(value) end
+    if field == "sound" then return BT.SOUND[value] ~= nil end
     if field == "size" or field == "critSize" then return value >= 8 and value <= 64 end
     if field == "r" or field == "g" or field == "b" then return value >= 0 and value <= 1 end
     return true
@@ -251,6 +252,10 @@ local me
 local sub, srcGUID, srcName, dstGUID, dstName, dstFlags
 local v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12
 local handlers = {}
+local watch = BT.watch -- the triggers by when (Triggers.lua)
+-- Misses that are a trigger's when: yours avoided, or what you avoid.
+local MISS_WHEN = { IN = { DODGE = "dodge", PARRY = "parry", DEFLECT = "parry", BLOCK = "block" },
+    OUT = { DODGE = "dodged", PARRY = "parried", DEFLECT = "parried" } }
 
 -- Your side of the event and the other unit: hits on you, else your hits.
 local function Other()
@@ -260,7 +265,10 @@ end
 
 local function Hit(spellID, spell, amount, school, resisted, blocked, absorbed, critical, glancing, crushing, dot, overkill)
     local side, name, guid = Other()
-    if not side or Hidden(spell, PLACE[side], spellID, school) then return end
+    if not side then return end
+    if side == "OUT" and critical and watch.crit then BT.Fire("crit", nil, spell, amount, spellID and BT.Icon(spellID, school), name) end
+    if side == "IN" and blocked and watch.block then BT.Fire("block", nil, spell, blocked, nil, name) end
+    if Hidden(spell, PLACE[side], spellID, school) then return end
     if (amount or 0) == 0 and absorbed then
         return BT.Queue(MISSES[side][spell ~= nil].ABSORB, nil, spell, spellID, name, guid)
     end
@@ -277,7 +285,10 @@ end
 
 local function Miss(spellID, spell, missType)
     local side, name, guid = Other()
-    if not side or Hidden(spell, PLACE[side], spellID) then return end
+    if not side then return end
+    local when = MISS_WHEN[side][missType]
+    if when and watch[when] then BT.Fire(when, nil, spell, nil, nil, name) end
+    if Hidden(spell, PLACE[side], spellID) then return end
     local kind = MISSES[side][spell ~= nil][missType]
     if kind then BT.Queue(kind, nil, spell, spellID, name, guid) end
 end
@@ -366,18 +377,29 @@ end
 
 -- A buff your hostile target gains, with its name.
 local function EnemyBuff()
-    if v4 ~= "BUFF" or dstGUID ~= UnitGUID("target") or bit.band(dstFlags or 0, COMBATLOG_OBJECT_REACTION_HOSTILE) == 0
+    if v4 ~= "BUFF" or bit.band(dstFlags or 0, COMBATLOG_OBJECT_REACTION_HOSTILE) == 0
         or not v2 or Hidden(v2, "notices", v1) then return end
     BT.Notice(KINDS.ENEMY_BUFF, nil, v2, dstName, C_Spell.GetSpellTexture(v1))
 end
 
 -- Your auras: auraType, then the stacks after a gain or a loss. A lost stack is no fade.
+-- An aura's when (Triggers.lua): gained (with its stacks) or faded, on you or your target.
+local function AuraWhen(unit, spell)
+    local when = sub == "SPELL_AURA_REMOVED" and "fade" or "aura"
+    if watch[when] then
+        BT.Fire(when, unit, spell, sub == "SPELL_AURA_APPLIED" and 1 or v5, v1 and v1 ~= 0 and C_Spell.GetSpellTexture(v1) or nil,
+            unit == "target" and dstName or nil)
+    end
+end
 local function Aura()
+    local spell = v2 or (v1 and v1 ~= 0 and GetSpellInfo(v1)) or nil
     if dstGUID ~= me then
+        if dstGUID ~= UnitGUID("target") then return end
+        if spell and sub ~= "SPELL_AURA_REMOVED_DOSE" then AuraWhen("target", spell) end
         if sub == "SPELL_AURA_APPLIED" and db.enemyBuffs then EnemyBuff() end
         return
     end
-    local spell = v2 or (v1 and v1 ~= 0 and GetSpellInfo(v1)) or nil
+    if spell and sub ~= "SPELL_AURA_REMOVED_DOSE" then AuraWhen("player", spell) end
     if not spell or Hidden(spell, "notices", v1) then return end
     local kind
     if sub == "SPELL_AURA_REMOVED" then kind = KINDS.BUFF_FADE
@@ -405,6 +427,13 @@ handlers.ENVIRONMENTAL_DAMAGE = function()
     BT.Queue(KINDS.IN_ENV, v2 or 0, v1, nil, nil, nil, nil, nil, partial, part)
 end
 
+-- Your target's casts (a trigger's when); your own come with UNIT_SPELLCAST_SUCCEEDED.
+handlers.SPELL_CAST_START = function()
+    if watch.targetCast and srcGUID ~= me and srcGUID == UnitGUID("target") then
+        BT.Fire("targetCast", nil, v2, nil, v1 and C_Spell.GetSpellTexture(v1), srcName)
+    end
+end
+
 local SUBEVENTS = {}
 for name in pairs(handlers) do SUBEVENTS[#SUBEVENTS + 1] = name end
 table.sort(SUBEVENTS)
@@ -425,7 +454,7 @@ function BT.Listen()
 end
 
 -- At login: the filter, set once (it stays over /reload), and your GUID. Your
--- target's new auras come too (a mask of the TARGET bit alone, ### CombatLogAddFilter).
+-- target's auras and casts come too (a mask of the TARGET bit alone, ### CombatLogAddFilter).
 local frame = CreateFrame("Frame")
 frame:RegisterEvent("PLAYER_LOGIN")
 frame:RegisterEvent("PLAYER_ENTERING_WORLD")
@@ -436,7 +465,8 @@ frame:SetScript("OnEvent", function(_, event)
         CombatLogResetFilter()
         CombatLogAddFilter(SUBEVENTS, COMBATLOG_FILTER_ME)
         CombatLogAddFilter(SUBEVENTS, nil, COMBATLOG_FILTER_ME)
-        CombatLogAddFilter("SPELL_AURA_APPLIED", nil, COMBATLOG_OBJECT_TARGET)
+        CombatLogAddFilter("SPELL_AURA_APPLIED,SPELL_AURA_APPLIED_DOSE,SPELL_AURA_REMOVED", nil, COMBATLOG_OBJECT_TARGET)
+        CombatLogAddFilter("SPELL_CAST_START", COMBATLOG_OBJECT_TARGET)
         BT.Listen()
     end
 end)

@@ -212,6 +212,15 @@ function BT.AreaChanged(area)
     end
 end
 
+-- A kind's sound (BT.SOUNDS): one sound at most every 0.2 s, so a burst plays once.
+local played = {}
+local function Sound(key)
+    local now = GetTime()
+    if played[key] and now - played[key] < 0.2 then return end
+    played[key] = now
+    PlaySoundFile(BT.SOUND[key], "Master")
+end
+
 -- Shows one line: the kind's text with the amount, spell and name, and a tail (a
 -- key of TAILS and its numbers). A crit pops and shakes; a kind marked pop only
 -- pops. The kinds' sizes are for text size 20; the page's size scales them all.
@@ -243,6 +252,7 @@ function BT.Draw(kind, icon, crit, school, amount, spell, name, tail, x1, x2)
     else
         line.icon:Hide()
     end
+    if kind.sound then Sound(kind.sound) end
     line.busy = true
     line.frame:Show()
     line.group:Play()

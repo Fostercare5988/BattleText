@@ -40,10 +40,13 @@ SettingsRegistrar:AddRegistrant(function()
     local function Switch(cat, key, label, tip, shown)
         return Row(Settings.CreateCheckbox(cat, Setting(cat, key, label), tip), cat, shown)
     end
-    local function Slider(cat, key, label, low, high, step, tip)
+    local function SliderOptions(low, high, step)
         local options = Settings.CreateSliderOptions(low, high, step)
         options:SetLabelFormatter(MinimalSliderWithSteppersMixin.Label.Right)
-        return Row(Settings.CreateSlider(cat, Setting(cat, key, label), options, tip), cat)
+        return options
+    end
+    local function Slider(cat, key, label, low, high, step, tip)
+        return Row(Settings.CreateSlider(cat, Setting(cat, key, label), SliderOptions(low, high, step), tip), cat)
     end
     local function Header(lay, text, shown)
         local row = CreateSettingsListSectionHeaderInitializer(text)
@@ -87,8 +90,11 @@ SettingsRegistrar:AddRegistrant(function()
 
     local alerts, al = Page("Alerts")
     Switch(alerts, "alertWindfury", "Windfury!", "When Windfury Totem lands on you, in place of its own line.")
-    Switch(alerts, "alertLowHealth", "Low Health!", "When your health falls below 40%.")
-    Switch(alerts, "alertLowMana", "Low Mana!", "When your mana falls below 35%.", HasMana)
+    Switch(alerts, "alertLowHealth", "Low Health!", "When your health falls below the share below.")
+    Slider(alerts, "lowHealth", "Low Health! below", 10, 90, 5, "Percent of your health.")
+    Switch(alerts, "alertLowMana", "Low Mana!", "When your mana falls below the share below.", HasMana)
+    Row(Settings.CreateSlider(alerts, Setting(alerts, "lowMana", "Low Mana! below"), SliderOptions(10, 90, 5),
+        "Percent of your mana."), alerts, HasMana)
     Switch(alerts, "alertClearcasting", "Clearcasting!", "When Clearcasting lands on you, in place of its own line.", Clearcasts)
     Switch(alerts, "alertReady", "Ready alerts", "Riposte!, Overpower!, Execute! and the like, the moment the "
         .. "spell can be used on your target. Only for spells you know.", KnowsReady)

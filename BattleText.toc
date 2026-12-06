@@ -10,7 +10,9 @@
 Core.lua
 Display.lua
 Combat.lua
+Triggers.lua
 Notices.lua
 Page.lua
 Window.lua
+WindowTriggers.lua
 Minimap.lua
