@@ -8,7 +8,8 @@ above, and a few short alerts.
 
 - **Hits on you and your hits**: melee, spells and damage over time, each kind
   of miss, heals with the healer's name, falling and the other environment
-  damage. Spell damage takes its school's colour, player names their class
+  damage, interrupts (`Interrupt! [Fireball]`, `Interrupted [Frostbolt]`) and
+  your dispels (`Dispel! [Polymorph]`, `Dispel failed`). Spell damage takes its school's colour, player names their class
   colour, and a spell's icon shows beside its line (a spell the game gives a
   placeholder icon, such as a fire weapon's Fire Strike, takes its school's).
 - **Partial effects**: absorbed, blocked, resisted, crushing and glancing, and
@@ -17,15 +18,23 @@ above, and a few short alerts.
 - **Crits pop** in the middle of their area and shake there.
 - **Merging**: like lines within 0.3 s become one line, such as
   `350 [3 Hits, 1 Crit]`.
-- **Notices**: buffs and debuffs gained, stacks and lost, entering and leaving
-  combat, power gained or drained, combo points, honor, reputation, skill-ups,
-  XP and killing blows.
+- **Notices**: buffs and debuffs gained, stacks gained and lost, faded,
+  entering and leaving combat, power gained or drained, combo points, honor,
+  reputation, skill-ups, XP, killing blows, extra attacks (`Sword
+  Specialization!`), resurrections with the caster's name, and gear worn down
+  by a spell.
+- **Loot, money, creature emotes and your enemy target's buffs** (off until
+  you tick them): `+2 [Linen Cloth]` for items you loot, receive or make, from
+  the quality you choose; the money you gain, in coins; what creatures and
+  bosses do; `+[Blessing of Protection] (Halfwit)` when your hostile target
+  gains a buff.
 - **Alerts**: Windfury!, Low Health!, Low Mana!, Clearcasting!, and the ready
   alerts (Riposte!, Overpower!, Execute! and the like) the moment the spell can
   be used on your target, only for spells you know (a window that opens
   during the spell's cooldown shows when the cooldown ends).
 - **Cooldowns ready** (off until you tick it): "Vanish ready!" when one of your
-  spells comes off a cooldown of 3 seconds or more.
+  spells, trinkets or potions comes off a cooldown of 3 seconds or more (you
+  choose the seconds). A spell hidden in notices says nothing.
 - **Areas your way**: make areas of your own, name them, and give each area
   (the three too) its path (straight up, straight down, an arc to either side,
   or in place), side, height, speed, font, text size, outline and
@@ -57,7 +66,8 @@ runs between messages.
   and spell icons. **Move text areas** puts a handle on each area: drag it to
   move the area, right-click it to put it back. **Test** shows a line of each
   kind (also `/bt test`).
-- **Alerts**: a switch for each, Cooldowns ready among them.
+- **Alerts**: a switch for each, Cooldowns ready among them, and the shortest
+  cooldown that says ready.
 - **Minimap button**: click it to turn battle text on or off, move the areas
   or test; right-click it for the settings; drag it round the minimap.
 - **Lines** page: **Each line**, **Areas**, **Hidden spells** and **Spells**
@@ -67,7 +77,8 @@ runs between messages.
   sizes you choose; number style; overkill; hide full overheals; collect ticks;
   merge like lines or show each at once; each partial effect; and each kind of notice (buffs and
   debuffs, combat, power, combo points, all mana gains, XP and skill-ups, honor
-  and reputation, killing blows).
+  and reputation, killing blows, extra attacks and more, loot and its smallest
+  quality, money, creature emotes, your enemy target's buffs).
 
 The game's own damage numbers are the game's "Show damage" setting.
 
@@ -78,11 +89,13 @@ ClassicAPI only: the combat log (`COMBAT_LOG_EVENT`,
 `SetFormattedText` (the game writes each line's numbers),
 `C_Spell.IsSpellReactiveReady`, `C_Spell.GetSpellCooldown`,
 `C_Spell.GetSpellTexture`, `GetSpellBaseCooldown`, `UNIT_SPELLCAST_SUCCEEDED`,
-`MenuUtil`,
+`GetItemCooldown`, `GetItemIcon`, `C_Item.GetItemQualityByID`,
+`GetCoinTextureString`, `MenuUtil`,
 `GetPlayerInfoByGUID`, `C_ClassColor.GetClassColor`, `PLAYER_IN_COMBAT_CHANGED`,
 `FACTION_STANDING_CHANGED`, `UNIT_POWER_UPDATE`, `RegisterUnitEvent`,
-`C_Timer.After` and the Settings window. SuperWoW, NamPower and UnitXP are not
-used.
+`C_Timer.After` and the Settings window. NamPower: `GetSpellIdCooldown`, which
+ties a trinket's or potion's spell to its item. SuperWoW and UnitXP are not
+used. Loot is read from the game's own chat lines: no event names the item.
 
 The client has one combat log filter. BattleText sets it to you at login, so
 the fights of others never reach any addon's `COMBAT_LOG_EVENT`. An addon that
@@ -93,6 +106,7 @@ does not touch.
 
 - World of Warcraft 1.12.1 (build 5875).
 - [ClassicAPI](https://github.com/brues-code/ClassicAPI).
+- [NamPower](https://github.com/brues-code/nampower).
 
 ## Install or update
 
