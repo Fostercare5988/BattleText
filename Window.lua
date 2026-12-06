@@ -72,7 +72,7 @@ end
 local function Trim(text) return string.match(text or "", "^%s*(.-)%s*$") end
 
 -- The tabs: one page each; the tab shown is greyed.
-local TABS = { { "lines", "Lines" }, { "areas", "Areas" }, { "hidden", "Hidden spells" }, { "spells", "Spells" } }
+local TABS = BT.TABS
 local pages, tabs = {}, {}
 local function Open(name)
     for key, page in pairs(pages) do

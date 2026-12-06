@@ -26,6 +26,17 @@ BT.DEFAULTS = { enabled = true, minimap = true,
 -- Kept beside the page's keys: the areas' places, the minimap button's angle and
 -- the hidden spells (Filters.lua).
 local OWNED = { areas = "table", minimapAngle = "number", filters = "table", spells = "table", kinds = "table" }
+-- The BattleText window's tabs (Window.lua): key, tab, the main page's button,
+-- its tooltip and the /bt word that opens it.
+BT.TABS = {
+    { "lines", "Lines", "Each line", "Each kind of line on or off, its area, text, colour, sizes and pop.", "lines" },
+    { "areas", "Areas", "Areas", "Your own areas, and each area's path, side, height, speed, font, size, outline "
+        .. "and crits.", "areas" },
+    { "hidden", "Hidden spells", "Hidden spells", "Spells whose lines never show, everywhere or only in your hits, "
+        .. "hits on you or notices.", "filters" },
+    { "spells", "Spells", "Spells", "A spell's own seconds to collect its lines, Never merge, and a name to show.",
+        "spells" },
+}
 -- Where a hidden spell's lines are hidden, in menu order (Combat.lua, Hidden).
 BT.WHERE = { { "all", "Everywhere" }, { "out", "Your hits" }, { "in", "Hits on you" }, { "notices", "Notices" } }
 local WHERE = {}
