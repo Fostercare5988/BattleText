@@ -36,6 +36,7 @@ BT.kinds = {
     OUT_SPELL_REFLECT = K(O, "(%s) Reflect!", 1, 1, 0), OUT_SPELL_EVADE = K(O, "(%s) Evade!", 1, 0.502, 0, 22),
     OUT_HEAL = K(O, "+%a", 0, 1, 0, 20, 22), OUT_HOT = K(O, "+%a", 0, 1, 0),
     OUT_INTERRUPT = K(O, "Interrupt! [%s]", 1, 0.502, 0),
+    OUT_DISPEL = K(O, "Dispel! [%s]", 1, 0.502, 0), OUT_DISPEL_FAILED = K(O, "Dispel failed [%s]", 1, 0.502, 0),
 
     DEBUFF = K(N, "[%s]", 0, 0.502, 0.502), DEBUFF_STACK = K(N, "[%s %a]", 0, 0.502, 0.502),
     BUFF = K(N, "[%s]", 0.698, 0.698, 0), BUFF_STACK = K(N, "[%s %a]", 0.698, 0.698, 0),
@@ -49,6 +50,8 @@ BT.kinds = {
     XP = K(N, "%a XP", 0.756, 0.27, 0.823, 26, nil, true),
     KILL_PLAYER = K(N, "Killing Blow!%n", 0.333, 0.333, 1, 20, nil, true),
     KILL_NPC = K(N, "Killing Blow!%n", 0.333, 0.333, 1, 20, nil, true),
+    EXTRA_ATTACK = K(N, "%s!", 1, 1, 0), RESURRECT = K(N, "Resurrected%n", 0.4, 1, 0.4),
+    DURABILITY = K(N, "-Durability [%s]", 1, 0.25, 0.25),
     -- The alerts (the old triggers).
     WINDFURY = K(N, "Windfury!", 1, 1, 0, 26, nil, true), CLEARCASTING = K(N, "Clearcasting!", 1, 1, 0, 26, nil, true),
     LOW_HEALTH = K(N, "Low Health! (%a)", 1, 0.502, 0.502, 26), LOW_MANA = K(N, "Low Mana! (%a)", 0.502, 0.502, 1, 26),
@@ -65,7 +68,8 @@ BT.SWORDS = SWORDS
 local NOTICES = { DEBUFF = "auras", DEBUFF_STACK = "auras", BUFF = "auras", BUFF_STACK = "auras", BUFF_FADE = "auras",
     COMBAT_ENTER = "combat", COMBAT_LEAVE = "combat", POWER_GAIN = "power", POWER_LOSS = "power",
     CP = "combo", CP_FULL = "combo", XP = "progress", SKILL = "progress",
-    HONOR = "honor", REP_GAIN = "honor", REP_LOSS = "honor", KILL_PLAYER = "kills", KILL_NPC = "kills" }
+    HONOR = "honor", REP_GAIN = "honor", REP_LOSS = "honor", KILL_PLAYER = "kills", KILL_NPC = "kills",
+    EXTRA_ATTACK = "extras", RESURRECT = "extras", DURABILITY = "extras" }
 local ROW = { HIT = "Melee", SPELL = "Spells", ENV = "Spells", DOT = "Dots", HEAL = "Heals", HOT = "Hots" }
 for name, kind in pairs(KINDS) do
     local side, what = string.match(name, "^(%u+)_(.+)$")
@@ -102,7 +106,8 @@ KINDS.POWER_GAIN.throttle, KINDS.MANA_GAIN.throttle = "throttlePower", "throttle
 -- sizes and pop are the player's to change: db.kinds[KEY] holds only what differs
 -- from the defaults above, which stay in code (BT.base).
 local ALERTS = { WINDFURY = true, CLEARCASTING = true, LOW_HEALTH = true, LOW_MANA = true, READY = true, COOLDOWN = true }
-local LABELS = { INTERRUPT = "Interrupt", HIT = "Melee hit", SPELL = "Spell hit", DOT = "Damage over time", HEAL = "Heal", HOT = "Heal over time",
+local LABELS = { INTERRUPT = "Interrupt", DISPEL = "Dispel", DISPEL_FAILED = "Dispel failed",
+    EXTRA_ATTACK = "Extra attacks", RESURRECT = "Resurrected", DURABILITY = "Durability lost", HIT = "Melee hit", SPELL = "Spell hit", DOT = "Damage over time", HEAL = "Heal", HOT = "Heal over time",
     ENV = "Falling, drowning, lava", DEBUFF = "Debuff gained", DEBUFF_STACK = "Debuff stacks", BUFF = "Buff gained",
     BUFF_STACK = "Buff stacks", BUFF_FADE = "Aura faded", COMBAT_ENTER = "+Combat", COMBAT_LEAVE = "-Combat",
     POWER_GAIN = "Power gained", POWER_LOSS = "Power drained", MANA_GAIN = "Mana gained (all mana gains)",
@@ -327,7 +332,34 @@ handlers.SPELL_INTERRUPT = function()
     BT.Queue(side == "IN" and KINDS.IN_INTERRUPT or KINDS.OUT_INTERRUPT, nil, v5, v4, name, guid, v6)
 end
 
--- Your auras: auraType, then the stacks after a gain. A lost stack is no fade.
+-- Your dispels: the aura removed, or not removed (extraSpellId, extraSpellName,
+-- extraSchool). A dispel from an aura (Abolish Poison) has no spell of its own.
+local function Dispel()
+    if srcGUID ~= me or Hidden(v5, "out", v4, v6) then return end
+    BT.Queue(sub == "SPELL_DISPEL" and KINDS.OUT_DISPEL or KINDS.OUT_DISPEL_FAILED, nil, v5, v4, dstName, dstGUID, v6)
+end
+handlers.SPELL_DISPEL, handlers.SPELL_DISPEL_FAILED = Dispel, Dispel
+
+-- Your extra attacks (Sword Specialization, Windfury Attack): the spell that gave them.
+handlers.SPELL_EXTRA_ATTACKS = function()
+    if srcGUID ~= me or not v2 or Hidden(v2, "notices", v1) then return end
+    BT.Notice(KINDS.EXTRA_ATTACK, v4, v2, nil, C_Spell.GetSpellTexture(v1))
+end
+-- A resurrection cast on you, with the caster's name.
+handlers.SPELL_RESURRECT = function()
+    if dstGUID ~= me or srcGUID == me then return end
+    BT.Notice(KINDS.RESURRECT, nil, v2, srcName, v1 and v1 ~= 0 and C_Spell.GetSpellTexture(v1) or nil)
+end
+-- A spell that wore down your gear: one item (itemId, itemName), or all of it.
+handlers.SPELL_DURABILITY_DAMAGE = function()
+    if dstGUID ~= me then return end
+    BT.Notice(KINDS.DURABILITY, nil, v5, nil, v4 and GetItemIcon(v4))
+end
+handlers.SPELL_DURABILITY_DAMAGE_ALL = function()
+    if dstGUID == me then BT.Notice(KINDS.DURABILITY, nil, "All items") end
+end
+
+-- Your auras: auraType, then the stacks after a gain or a loss. A lost stack is no fade.
 local function Aura()
     if dstGUID ~= me then return end
     local spell = v2 or (v1 and v1 ~= 0 and GetSpellInfo(v1)) or nil
@@ -341,6 +373,7 @@ local function Aura()
     BT.Notice(kind, v5, spell, nil, v1 and v1 ~= 0 and C_Spell.GetSpellTexture(v1) or nil)
 end
 handlers.SPELL_AURA_APPLIED, handlers.SPELL_AURA_APPLIED_DOSE, handlers.SPELL_AURA_REMOVED = Aura, Aura, Aura
+handlers.SPELL_AURA_REMOVED_DOSE = Aura
 
 -- Your killing blows: the victim's flags say whether it was a player.
 handlers.PARTY_KILL = function()

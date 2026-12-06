@@ -18,7 +18,7 @@ BT.DEFAULTS = { enabled = true, minimap = true,
     throttleDots = 0, throttleHots = 0, throttlePower = 0,
     minDamage = 0, minHeals = 0, minPower = 0, numbers = "plain", overkill = false, merge = true, hideOverheals = true,
     tailAbsorb = true, tailBlock = true, tailResist = true, tailCrushing = true, tailGlancing = true, tailOverheal = true,
-    auras = true, combat = true, power = true, combo = true, progress = true, honor = true, kills = true,
+    auras = true, combat = true, power = true, combo = true, progress = true, honor = true, kills = true, extras = true,
     manaGains = true, alertWindfury = true, alertLowHealth = false, alertLowMana = true,
     alertClearcasting = true, alertReady = true, alertCooldowns = false }
 -- Kept beside the page's keys: the areas' places, the minimap button's angle and
