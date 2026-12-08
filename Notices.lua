@@ -172,6 +172,8 @@ end
 local READY = { "Riposte", "Overpower", "Revenge", "Counterattack", "Mongoose Bite", "Execute", "Hammer of Wrath" }
 local known, open, cooling = {}, {}, false -- known: name -> the spell ID you have
 local Recheck
+-- Made once, as Display.lua's timers (### C_FunctionContainers.CreateCallback).
+local recheckLater = C_FunctionContainers.CreateCallback(function() Recheck() end)
 local function Ready()
     BT.readyKnown = false
     for _, name in ipairs(READY) do
@@ -196,7 +198,7 @@ on.SPELL_UPDATE_USABLE = function()
                 local left = CooldownLeft(id)
                 if left > 0 then
                     ready = false
-                    if not cooling then cooling = true; C_Timer.After(left, Recheck) end
+                    if not cooling then cooling = true; C_Timer.After(left, recheckLater) end
                 else
                     BT.Notice(KINDS.READY, nil, name, nil, C_Spell.GetSpellTexture(id))
                 end
@@ -220,6 +222,7 @@ end
 local cast, due, armed = {}, {}, nil -- cast: spell ID -> when, its cooldown not seen yet; due: spell ID -> its end; the timer's time
 local items = {} -- spell ID -> the item it was used from
 local Due
+local dueLater = C_FunctionContainers.CreateCallback(function() Due() end) -- made once
 -- Seconds left; nil while an item's cooldown waits to start (### GetItemCooldown: enable 0).
 local function Left(id)
     local item = items[id]
@@ -236,7 +239,7 @@ local function Arm()
     end
     if soonest and (not armed or soonest < armed) then
         armed = soonest
-        C_Timer.After(math.max(0, soonest - GetTime()), Due)
+        C_Timer.After(math.max(0, soonest - GetTime()), dueLater)
     end
 end
 local function See()

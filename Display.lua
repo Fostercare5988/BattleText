@@ -388,6 +388,9 @@ local function Due()
         Show(e)
     end
 end
+-- Containers made once: a Lua function makes a new one per timer (garbage;
+-- ### C_FunctionContainers.CreateCallback).
+local dueLater, flushLater = C_FunctionContainers.CreateCallback(Due), C_FunctionContainers.CreateCallback(Flush)
 Wake = function()
     local soonest
     for i = 1, heldN do
@@ -395,7 +398,7 @@ Wake = function()
     end
     if soonest and not (timerAt and timerAt <= soonest) then
         timerAt = soonest
-        C_Timer.After(math.max(soonest - GetTime(), 0), Due)
+        C_Timer.After(math.max(soonest - GetTime(), 0), dueLater)
     end
 end
 local function Hold(e, seconds)
@@ -461,7 +464,7 @@ function BT.Queue(kind, amount, spell, spellID, name, guid, school, crit, partia
     queue[count] = e
     if not waiting then
         waiting = true
-        C_Timer.After(MERGE, Flush)
+        C_Timer.After(MERGE, flushLater)
     end
 end
 
