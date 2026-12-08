@@ -39,7 +39,7 @@ end
 function BT.ProfileNames()
     local names = { db.profile }
     for name in pairs(store) do names[#names + 1] = name end
-    table.sort(names, function(a, b) return string.lower(a) < string.lower(b) end)
+    table.sort(names, function(a, b) return strcmputf8i(a, b) < 0 end) -- any case, no new strings (Lua.md)
     return names
 end
 local function Taken(name)

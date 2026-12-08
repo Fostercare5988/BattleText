@@ -86,17 +86,24 @@ local function Release(line)
     line.frame:Hide()
 end
 
+-- An area's font and outline: its own, else the page's.
+local function Face(area)
+    return FONTS[area.font or db.font] or FONTS.INTER, area.outline == "NONE" and "" or area.outline
+end
+
 local function NewLine(area, pop)
     local frame = CreateFrame("Frame", nil, area.frame)
     frame:SetWidth(1)
     frame:SetHeight(1)
     local text = frame:CreateFontString(nil, "OVERLAY")
-    text:SetFont(FONTS.INTER, 20, "OUTLINE")
+    local font, outline = Face(area)
+    local size = area.size or db.size
+    text:SetFont(font, size, outline)
     text:SetPoint(area.point, frame, area.point, 0, 0)
     local icon = frame:CreateTexture(nil, "OVERLAY")
     icon:SetPoint("RIGHT", text, "LEFT", -4, 0)
     icon:SetTexCoord(0.125, 0.875, 0.125, 0.875)
-    local line = { frame = frame, text = text, icon = icon, size = 20, font = FONTS.INTER }
+    local line = { frame = frame, text = text, icon = icon, size = size, font = font, outline = outline }
     local group = frame:CreateAnimationGroup()
     group:SetIgnoreFramerateThrottle(true)
     group:SetScript("OnFinished", function() Release(line) end)
@@ -154,7 +161,7 @@ end
 local function Scrolling(area, size)
     local slot = area.nextLine
     area.nextLine = slot % LINES + 1
-    local line = area.lines[slot] or NewLine(area)
+    local line = area.lines[slot] or NewLine(area) -- an area made after login (Core.lua)
     area.lines[slot] = line
     if line.busy then line.group:Stop() end
     local seconds = area.height / (area.speed or db.speed)
@@ -199,6 +206,14 @@ local function Popped(area)
     return line
 end
 
+-- Each area's lines are made now, in the loading screen, with its font: a fight
+-- uses every slot in turn, so made on demand they were all made in the first
+-- fight, each a frame, a text, an icon and its animations in the middle of a hit
+-- (the likely cost of the one 10 ms combat log event in /lag, 2026-12-05).
+for _, area in pairs(BT.areas) do
+    for i = 1, LINES do area.lines[i], area.crits[i] = NewLine(area), NewLine(area, true) end
+end
+
 -- An area's look changed (Core.lua): the lines it has made take its side, font and
 -- path at their next use.
 function BT.AreaChanged(area)
@@ -225,11 +240,10 @@ end
 -- key of TAILS and its numbers). A crit pops and shakes; a kind marked pop only
 -- pops. The kinds' sizes are for text size 20; the page's size scales them all.
 function BT.Draw(kind, icon, crit, school, amount, spell, name, tail, x1, x2)
-    local area = BT.areas[kind.area] or BT.areas[BT.base[kind.id].area]
+    local area = BT.areas[kind.area] -- always one: a deleted area's kinds and triggers move first (Core.lua)
     local pop = crit and area.critPop or kind.pop
     local size = math.floor((crit and kind.critSize or kind.size) * (area.size or db.size) / 20 + 0.5)
-    local font = FONTS[area.font or db.font] or FONTS.INTER
-    local outline = area.outline == "NONE" and "" or area.outline
+    local font, outline = Face(area)
     local line = pop and Popped(area) or Scrolling(area, size)
     if line.size ~= size or line.font ~= font or line.outline ~= outline then
         line.text:SetFont(font, size, outline)
@@ -265,10 +279,11 @@ local function Off(kind) return not db.enabled or not kind.on or kind.key and no
 -- A number under its kind's minimum (damage, heals or power) shows nothing.
 local function Small(kind, amount) return amount and kind.min and amount < db[kind.min] end
 
--- A notice shows at once.
+-- A notice shows at once, under its spell's own name (the Spells tab) if it has one.
 function BT.Notice(kind, amount, spell, name, icon)
     if Off(kind) or Small(kind, amount) then return end
-    BT.Draw(kind, icon, nil, nil, amount, spell, name)
+    local own = spell and db.spells[spell]
+    BT.Draw(kind, icon, nil, nil, amount, own and own.rename or spell, name)
 end
 
 -- Class colours by GUID, made once per class from the interface's own colours.

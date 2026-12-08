@@ -5,13 +5,13 @@ local _, BT = ...
 local db = BattleTextDB
 
 -- The kinds of line: area, text, colour, size, crit size, whether it pops, and
--- whether the text names the other unit (%n). The old defaults (BattleText 2.4.3
--- Defaults.lua), without the pet rows. %a is always a number (Display.lua).
+-- whether the text names the other unit (%n, worked out in Apply below). The old
+-- defaults (BattleText 2.4.3 Defaults.lua), without the pet rows. %a is always a
+-- number (Display.lua).
 local I, O, N = "Incoming", "Outgoing", "Notification"
 local MINUS = "|cffff0000-|r"
 local function K(area, text, r, g, b, size, critSize, pop)
-    return { area = area, text = text, r = r, g = g, b = b, size = size or 20, critSize = critSize or 26, pop = pop,
-        named = string.find(text, "%n", 1, true) ~= nil }
+    return { area = area, text = text, r = r, g = g, b = b, size = size or 20, critSize = critSize or 26, pop = pop }
 end
 local SWORDS = "Interface\\Icons\\Ability_DualWield"
 BT.kinds = {
@@ -236,13 +236,21 @@ BT.Hidden = Hidden -- the cooldown notices (Notices.lua)
 -- A changed list is worked out again at each spell's next line.
 function BT.FiltersChanged() table.wipe(hidden) end
 
--- Alerts that replace their aura's line. UNVERIFIED: test in game, the aura names
--- (the old addon matched them by these names in play).
+-- Alerts that replace their aura's line. The aura names, in the OctoWoW database
+-- (2026-12-08): Windfury Totem 8516, the proc that gives the extra attack (122
+-- attack power, 1.5 s), and Clearcasting 12536 (mage), 16246 (shaman) and 16870
+-- (druid, Omen of Clarity).
 local AURA_ALERTS = { ["Windfury Totem"] = "alertWindfury", Clearcasting = "alertClearcasting" }
-local function AuraAlert(spell, spellID)
+BT.CLEARCASTERS = { MAGE = true, SHAMAN = true, DRUID = true } -- the page's row shows for them
+local function Alerted(spell)
     local key = AURA_ALERTS[spell]
-    if not key or not db[key] then return false end
-    if key == "alertClearcasting" and BT.class ~= "MAGE" and BT.class ~= "SHAMAN" then return false end
+    if not key or not db[key] then return nil end
+    if key == "alertClearcasting" and not BT.CLEARCASTERS[BT.class] then return nil end
+    return key
+end
+local function AuraAlert(spell, spellID)
+    local key = Alerted(spell)
+    if not key then return false end
     BT.Notice(key == "alertWindfury" and KINDS.WINDFURY or KINDS.CLEARCASTING, nil, nil, nil, C_Spell.GetSpellTexture(spellID))
     return true
 end
@@ -341,7 +349,6 @@ handlers.SPELL_DRAIN, handlers.SPELL_PERIODIC_DRAIN, handlers.SPELL_LEECH, handl
 
 -- An interrupt: the spell that did it, then the one it stopped (extraSpellId,
 -- extraSpellName; CombatLog.md and Events.md). The line names the stopped spell.
--- On some servers a kick that also hits (Kick, Pummel, Earth Shock) sends none.
 handlers.SPELL_INTERRUPT = function()
     local side, name, guid = Other()
     if not side or Hidden(v5, PLACE[side], v4, v6) then return end
@@ -357,8 +364,9 @@ end
 handlers.SPELL_DISPEL, handlers.SPELL_DISPEL_FAILED = Dispel, Dispel
 
 -- Your extra attacks (Sword Specialization, Windfury Attack): the spell that gave them.
+-- Windfury Totem's proc says Windfury! in place of both its lines.
 handlers.SPELL_EXTRA_ATTACKS = function()
-    if srcGUID ~= me or not v2 or Hidden(v2, "notices", v1) then return end
+    if srcGUID ~= me or not v2 or Alerted(v2) or Hidden(v2, "notices", v1) then return end
     BT.Notice(KINDS.EXTRA_ATTACK, v4, v2, nil, C_Spell.GetSpellTexture(v1))
 end
 -- A resurrection cast on you, with the caster's name.
@@ -393,8 +401,8 @@ local function AuraWhen(unit, spell)
 end
 local function Aura()
     local spell = v2 or (v1 and v1 ~= 0 and GetSpellInfo(v1)) or nil
-    if dstGUID ~= me then
-        if dstGUID ~= UnitGUID("target") then return end
+    if dstGUID ~= me then -- yours on another unit: only your target's, and only while something reads it
+        if not (db.enemyBuffs or watch.aura or watch.fade) or dstGUID ~= UnitGUID("target") then return end
         if spell and sub ~= "SPELL_AURA_REMOVED_DOSE" then AuraWhen("target", spell) end
         if sub == "SPELL_AURA_APPLIED" and db.enemyBuffs then EnemyBuff() end
         return
@@ -427,17 +435,18 @@ handlers.ENVIRONMENTAL_DAMAGE = function()
     BT.Queue(KINDS.IN_ENV, v2 or 0, v1, nil, nil, nil, nil, nil, partial, part)
 end
 
--- Your target's casts (a trigger's when); your own come with UNIT_SPELLCAST_SUCCEEDED.
+local SUBEVENTS = {}
+for name in pairs(handlers) do SUBEVENTS[#SUBEVENTS + 1] = name end
+table.sort(SUBEVENTS)
+SUBEVENTS = table.concat(SUBEVENTS, ",")
+
+-- Your target's casts (a trigger's when); your own come with UNIT_SPELLCAST_SUCCEEDED,
+-- so this one is left out of your subevents above.
 handlers.SPELL_CAST_START = function()
     if watch.targetCast and srcGUID ~= me and srcGUID == UnitGUID("target") then
         BT.Fire("targetCast", nil, v2, nil, v1 and C_Spell.GetSpellTexture(v1), srcName)
     end
 end
-
-local SUBEVENTS = {}
-for name in pairs(handlers) do SUBEVENTS[#SUBEVENTS + 1] = name end
-table.sort(SUBEVENTS)
-SUBEVENTS = table.concat(SUBEVENTS, ",")
 
 local log = CreateFrame("Frame")
 log:SetScript("OnEvent", function()
@@ -453,20 +462,35 @@ function BT.Listen()
     if db.enabled then log:RegisterEvent("COMBAT_LOG_EVENT") else log:UnregisterEvent("COMBAT_LOG_EVENT") end
 end
 
--- At login: the filter, set once (it stays over /reload), and your GUID. Your
--- target's auras and casts come too (a mask of the TARGET bit alone, ### CombatLogAddFilter).
+-- The client's one filter (### CombatLogAddFilter; it stays over /reload): you,
+-- and your target's auras and casts (a mask of the TARGET bit alone) only while
+-- the enemy buffs row or a trigger reads them; else a raid boss's every debuff
+-- would reach Lua for nothing. Set by Triggers.lua at login and at each change.
+local function OnTarget(when)
+    local list = watch[when]
+    if not list then return false end
+    for _, t in ipairs(list) do
+        if t.unit == "target" then return true end
+    end
+    return false
+end
+function BT.Filter()
+    CombatLogResetFilter()
+    CombatLogAddFilter(SUBEVENTS, COMBATLOG_FILTER_ME)
+    CombatLogAddFilter(SUBEVENTS, nil, COMBATLOG_FILTER_ME)
+    if db.enemyBuffs or OnTarget("aura") or OnTarget("fade") then
+        CombatLogAddFilter("SPELL_AURA_APPLIED,SPELL_AURA_APPLIED_DOSE,SPELL_AURA_REMOVED", nil, COMBATLOG_OBJECT_TARGET)
+    end
+    if watch.targetCast then CombatLogAddFilter("SPELL_CAST_START", COMBATLOG_OBJECT_TARGET) end
+end
+BT.apply.enemyBuffs = BT.Filter
+
+-- Your GUID at login and after each loading screen.
 local frame = CreateFrame("Frame")
 frame:RegisterEvent("PLAYER_LOGIN")
 frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 frame:SetScript("OnEvent", function(_, event)
     me = UnitGUID("player")
     BT.playerGUID = me
-    if event == "PLAYER_LOGIN" then
-        CombatLogResetFilter()
-        CombatLogAddFilter(SUBEVENTS, COMBATLOG_FILTER_ME)
-        CombatLogAddFilter(SUBEVENTS, nil, COMBATLOG_FILTER_ME)
-        CombatLogAddFilter("SPELL_AURA_APPLIED,SPELL_AURA_APPLIED_DOSE,SPELL_AURA_REMOVED", nil, COMBATLOG_OBJECT_TARGET)
-        CombatLogAddFilter("SPELL_CAST_START", COMBATLOG_OBJECT_TARGET)
-        BT.Listen()
-    end
+    if event == "PLAYER_LOGIN" then BT.Listen() end
 end)

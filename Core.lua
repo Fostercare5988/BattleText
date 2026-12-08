@@ -91,8 +91,8 @@ for key, value in pairs(BT.DEFAULTS) do
     if type(db[key]) ~= type(value) then db[key] = value end
 end
 -- The hidden spells: at the first login with them, the seven filters 2.4.3 had on,
--- on both accounts (2026-11-22). An entry with no name or place goes.
--- UNVERIFIED: test in game, that "Vigor" is the rogue talent's aura (14983): /run print(GetSpellInfo(14983))
+-- on both accounts (2026-11-22). An entry with no name or place goes. "Vigor" is
+-- the rogue talent's aura (14983, "Increases your maximum Energy by 10", OctoWoW database).
 if not db.filters then
     db.filters = {}
     for _, name in ipairs({ "Strength of Earth", "Stoneskin", "Healing Stream", "Mana Spring", "Lightning Shield",
@@ -110,18 +110,19 @@ for i = #db.filters, 1, -1 do
     end
 end
 -- Per spell (the window's Spells tab): seconds to collect its lines, never merge,
--- a name to show. An entry with nothing valid in it goes.
+-- a name to show. A field it cannot hold goes, and so does an entry with nothing in it.
+local SPELL = { spellID = "number", school = "number", throttle = "number", noMerge = "boolean", rename = "string" }
 db.spells = db.spells or {}
 for name, s in pairs(db.spells) do
     if type(name) ~= "string" or type(s) ~= "table" then
         db.spells[name] = nil
     else
-        s.name = nil -- the window's, while it shows the list
-        if type(s.spellID) ~= "number" then s.spellID = nil end
-        if type(s.school) ~= "number" then s.school = nil end
-        if type(s.throttle) ~= "number" or s.throttle < 0 then s.throttle = nil end
+        for field, value in pairs(s) do
+            if type(value) ~= SPELL[field] then s[field] = nil end
+        end
+        if s.throttle and s.throttle < 0 then s.throttle = nil end
         if s.noMerge ~= true then s.noMerge = nil end
-        if type(s.rename) ~= "string" or s.rename == "" then s.rename = nil end
+        if s.rename == "" then s.rename = nil end
         if not (s.throttle or s.noMerge or s.rename) then db.spells[name] = nil end
     end
 end

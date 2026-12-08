@@ -164,10 +164,12 @@ end
 -- Ready alerts: the spell record says when the window is open
 -- (C_Spell.IsSpellReactiveReady), in any stance; a dodge on another unit is not
 -- this target's. The record leaves the cooldown out, so a window that opens while
--- the spell cools down shows when the cooldown ends. Riposte 14251, Overpower
--- 7384, Counterattack 19306 and Mongoose Bite 1495 read in the OctoWoW database, 2026-11-22.
--- UNVERIFIED: test in game, Execute and Hammer of Wrath by name: /run print(GetSpellInfo("Execute"))
-local READY = { "Riposte", "Overpower", "Counterattack", "Mongoose Bite", "Execute", "Hammer of Wrath" }
+-- the spell cools down shows when the cooldown ends. The names, in the OctoWoW
+-- database: Riposte 14251, Overpower 7384, Counterattack 19306, Mongoose Bite 1495
+-- (2026-11-22); Revenge 6572 ("must follow a block, dodge or parry"), Execute 5308
+-- and Hammer of Wrath 24275 ("Only usable on enemies that have 20% or less
+-- health", 2026-12-08). The record holds both kinds (### C_Spell.IsSpellReactiveReady).
+local READY = { "Riposte", "Overpower", "Revenge", "Counterattack", "Mongoose Bite", "Execute", "Hammer of Wrath" }
 local known, open, cooling = {}, {}, false -- known: name -> the spell ID you have
 local Recheck
 local function Ready()

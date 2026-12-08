@@ -88,7 +88,9 @@ for i = #db.triggers, 1, -1 do
 end
 
 -- The triggers by when, made again at each change; Combat.lua asks BT.watch[when]
--- before it calls BT.Fire. Each trigger shows through a kind of its own (Display.lua).
+-- before it calls BT.Fire. Each trigger shows through a kind of its own (Display.lua),
+-- which also holds what changes in play (last, armed, open), so the saved trigger
+-- (and an exported profile) holds only what the player chose.
 local watch = BT.watch -- Core.lua, so Combat.lua holds it before this file loads
 local kinds = setmetatable({}, { __mode = "k" }) -- trigger -> its kind
 local function Kind(t)
@@ -113,38 +115,40 @@ function BT.TriggersChanged()
     for _, t in ipairs(db.triggers) do
         local w = WHEN[t.when]
         if t.on and (w.spell ~= "need" or (t.spell or "") ~= "") then
-            t.low = t.spell and t.spell ~= "" and string.lower(t.spell) or nil
             Kind(t)
             watch[t.when] = watch[t.when] or {}
             table.insert(watch[t.when], t)
         end
     end
     Need()
+    BT.Filter() -- your target's auras and casts reach Lua only while a trigger reads them
 end
 
 -- Show a trigger: at most once a second each, and only in combat when it says so.
 local function Show(t, amount, spell, name, icon)
-    local now = GetTime()
-    if t.last and now - t.last < 1 then return end
+    local kind, now = kinds[t], GetTime()
+    if kind.last and now - kind.last < 1 then return end
     if t.combat and not UnitAffectingCombat("player") then return end
-    t.last = now
-    BT.Notice(kinds[t], amount, spell, name, icon)
+    kind.last = now
+    BT.Notice(kind, amount, spell, name, icon)
 end
-BT.ShowTrigger = Show
 
 -- A when from the combat log or a cast: unit, spell, the number (stacks, damage).
+-- The spell is its whole name in any case (strcmputf8i, Lua.md: no new strings).
 -- An aura shows when its stacks reach the trigger's (0 or 1: when it is gained);
 -- a crit when its damage is at least the trigger's.
 local function Reached(when, t, amount)
     if when == "aura" then return (amount or 1) == math.max(t.value or 1, 1) end
     return not WHEN[when].value or (amount or 0) >= (t.value or 0)
 end
+local function Spell(t, spell)
+    return (t.spell or "") == "" or spell ~= nil and strcmputf8i(t.spell, spell) == 0
+end
 function BT.Fire(when, unit, spell, amount, icon, name)
     local list = watch[when]
     if not list then return end
-    local low = spell and string.lower(spell)
     for _, t in ipairs(list) do
-        if (not WHEN[when].unit or t.unit == unit) and (not t.low or t.low == low) and Reached(when, t, amount) then
+        if (not WHEN[when].unit or t.unit == unit) and Spell(t, spell) and Reached(when, t, amount) then
             Show(t, amount, spell, name, icon)
         end
     end
@@ -164,36 +168,39 @@ local function Watch(when, unit)
     if not list then return end
     for _, t in ipairs(list) do
         if t.unit == unit then
-            local share = Share(when, unit)
+            local kind, share = kinds[t], Share(when, unit)
             local low = share ~= nil and share < (t.value or 0)
-            if low and t.armed then Show(t, math.floor(share + 0.5), nil, unit == "target" and UnitName(unit) or nil) end
-            t.armed = share ~= nil and not low
+            if low and kind.armed then Show(t, math.floor(share + 0.5), nil, unit == "target" and UnitName(unit) or nil) end
+            kind.armed = share ~= nil and not low
         end
     end
 end
 -- show: a new target already below its share shows; at login or a change, nothing does.
 local function Arm(when, unit, show)
-    for _, t in ipairs(watch[when] or {}) do
+    local list = watch[when]
+    if not list then return end
+    for _, t in ipairs(list) do
         if t.unit == unit then
             local share = Share(when, unit)
-            t.armed = show or share ~= nil and share >= (t.value or 0)
+            kinds[t].armed = show or share ~= nil and share >= (t.value or 0)
         end
     end
     if show then Watch(when, unit) end
 end
 
 -- A spell that lights up (### C_Spell.IsSpellReactiveReady, by name); a combo
--- target other than yours does not count.
+-- target other than yours does not count. Registered only while one is watched.
 local function Usable()
     local target = UnitGUID("target")
-    for _, t in ipairs(watch.usable or {}) do
+    for _, t in ipairs(watch.usable) do
+        local kind = kinds[t]
         local ready, comboTarget = C_Spell.IsSpellReactiveReady(t.spell)
         ready = ready and (comboTarget == nil or comboTarget == target) or false
-        if ready and not t.open then
+        if ready and not kind.open then
             local _, _, icon = GetSpellInfo(t.spell)
             Show(t, nil, t.spell, nil, icon)
         end
-        t.open = ready
+        kind.open = ready
     end
 end
 
@@ -213,7 +220,8 @@ end
 
 local function Units(when)
     local list, player, target = watch[when], false, false
-    for _, t in ipairs(list or {}) do
+    if not list then return false, false end
+    for _, t in ipairs(list) do
         if t.unit == "target" then target = true else player = true end
     end
     return player, target
@@ -244,7 +252,8 @@ Need = function()
     end
 end
 
--- At login, and when BattleText is turned on or off (Notices.lua's apply).
+-- At login (this also sets the combat log filter), and when BattleText is turned
+-- on or off (Notices.lua's apply).
 local login = CreateFrame("Frame")
 login:RegisterEvent("PLAYER_LOGIN")
 login:SetScript("OnEvent", function() BT.TriggersChanged() end)

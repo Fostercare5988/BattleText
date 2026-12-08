@@ -128,7 +128,7 @@ local function Scroller(page, Scroll)
     up:SetScript("OnClick", function() Scroll(-ROWS) end)
     local count = Label(page, "")
     count:SetPoint("RIGHT", up, "LEFT", -4, 0)
-    page:SetScript("OnMouseWheel", function(_, delta) Scroll(-(delta or arg1)) end)
+    page:SetScript("OnMouseWheel", function(_, delta) Scroll(-delta) end)
     return function(offset, n)
         local long = n > ROWS
         up:SetShown(long); down:SetShown(long); count:SetShown(long)
@@ -223,7 +223,7 @@ end
 
 -- Hidden spells: a line whose spell's name contains a listed name does not show
 -- where its entry says (BT.WHERE, Core.lua).
-local function Same(a, b) return string.lower(a) == string.lower(b) end
+local function Same(a, b) return strcmputf8i(a, b) == 0 end
 BT.filterLines, BT.menus.recent = SpellList(pages.hidden, {
     name = "BattleTextHiddenName",
     entries = function(list)
@@ -259,16 +259,20 @@ BT.filterLines, BT.menus.recent = SpellList(pages.hidden, {
 })
 
 -- Spells: a spell's own seconds to collect its lines, Never merge, and a name to show.
--- db.spells is keyed by name; the list shows it in name order.
+-- db.spells is keyed by name; the list shows it in name order, a row each (its name
+-- and its saved entry, own), so the saved entry holds only what the player chose.
 local SECONDS = { { nil, "Like its kind" }, { 0, "Each shows" }, { 1, "1 s" }, { 2, "2 s" }, { 3, "3 s" },
     { 5, "5 s" }, { 10, "10 s" } }
+local spellRows = {}
 BT.spellLines, BT.menus.spellsRecent = SpellList(pages.spells, {
     name = "BattleTextSpellsName",
     entries = function(list)
         table.wipe(list)
         for name, s in pairs(db.spells) do
-            s.name = name
-            list[#list + 1] = s
+            local row = spellRows[#list + 1] or {}
+            spellRows[#list + 1] = row
+            row.name, row.spellID, row.school, row.own = name, s.spellID, s.school, s
+            list[#list + 1] = row
         end
         table.sort(list, function(a, b) return a.name < b.name end)
     end,
@@ -280,28 +284,28 @@ BT.spellLines, BT.menus.spellsRecent = SpellList(pages.spells, {
         line.seconds:SetPoint("LEFT", line, "LEFT", 196, 0)
         line.seconds:SetupMenu(function(_, root)
             for n, row in ipairs(SECONDS) do
-                root:CreateRadio(row[2], function() return line.entry ~= nil and line.entry.throttle == row[1] end,
-                    function() line.entry.throttle = row[1] end, n)
+                root:CreateRadio(row[2], function() return line.entry ~= nil and line.entry.own.throttle == row[1] end,
+                    function() line.entry.own.throttle = row[1] end, n)
             end
         end)
-        line.noMerge = Check(line, function(on) line.entry.noMerge = on or nil end,
+        line.noMerge = Check(line, function(on) line.entry.own.noMerge = on or nil end,
             "Never merge: each of its lines shows at once.")
         line.noMerge:SetPoint("LEFT", line, "LEFT", 310, 0)
         line.rename = Box(line, "BattleTextSpellsRename" .. line.i, 110)
         line.rename:SetPoint("LEFT", line, "LEFT", 340, 0)
         local function Renamed()
             local text = Trim(line.rename:GetText())
-            line.entry.rename = text ~= "" and text or nil
+            line.entry.own.rename = text ~= "" and text or nil
             line.rename:ClearFocus()
         end
         line.rename:SetScript("OnEnterPressed", Renamed)
         line.rename:SetScript("OnEditFocusLost", function() if line.entry then Renamed() end end)
-        Tip(line.rename, "The name its lines show in place of the spell's. Empty: its own.")
+        Tip(line.rename, "The name its lines show in place of the spell's, notices too. Empty: its own.")
     end,
     fill = function(line, entry)
         line.seconds:GenerateMenu()
-        line.noMerge:SetChecked(entry.noMerge)
-        line.rename:SetText(entry.rename or "")
+        line.noMerge:SetChecked(entry.own.noMerge)
+        line.rename:SetText(entry.own.rename or "")
     end,
     addTip = "Add the spell name or ID typed here, to give it its own settings.",
     recentTip = "Pick a spell from the lines you have seen since you logged in.",

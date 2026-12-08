@@ -6,7 +6,7 @@ local _, BT = ...
 local db = BattleTextDB
 
 local function HasMana() return BT.hasMana end
-local function Clearcasts() return BT.class == "MAGE" or BT.class == "SHAMAN" end
+local function Clearcasts() return BT.CLEARCASTERS[BT.class] == true end
 local function KnowsReady() return BT.readyKnown end
 local function Combos() return BT.class == "ROGUE" or BT.class == "DRUID" end
 local FONT_NAMES = BT.FONT_NAMES
@@ -89,14 +89,14 @@ SettingsRegistrar:AddRegistrant(function()
     end
 
     local alerts, al = Page("Alerts")
-    Switch(alerts, "alertWindfury", "Windfury!", "When Windfury Totem lands on you, in place of its own line.")
+    Switch(alerts, "alertWindfury", "Windfury!", "When a Windfury Totem gives you an extra attack, in place of its own lines.")
     Switch(alerts, "alertLowHealth", "Low Health!", "When your health falls below the share below.")
     Slider(alerts, "lowHealth", "Low Health! below", 10, 90, 5, "Percent of your health.")
     Switch(alerts, "alertLowMana", "Low Mana!", "When your mana falls below the share below.", HasMana)
     Row(Settings.CreateSlider(alerts, Setting(alerts, "lowMana", "Low Mana! below"), SliderOptions(10, 90, 5),
         "Percent of your mana."), alerts, HasMana)
     Switch(alerts, "alertClearcasting", "Clearcasting!", "When Clearcasting lands on you, in place of its own line.", Clearcasts)
-    Switch(alerts, "alertReady", "Ready alerts", "Riposte!, Overpower!, Execute! and the like, the moment the "
+    Switch(alerts, "alertReady", "Ready alerts", "Riposte!, Overpower!, Revenge!, Execute! and the like, the moment the "
         .. "spell can be used on your target. Only for spells you know.", KnowsReady)
     Header(al, "Cooldowns")
     Switch(alerts, "alertCooldowns", "Cooldowns ready", "\"Vanish ready!\" when one of your spells or items "

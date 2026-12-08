@@ -28,8 +28,10 @@ above, and a few short alerts.
   the quality you choose; the money you gain, in coins; what creatures and
   bosses do; `+[Blessing of Protection] (Halfwit)` when your hostile target
   gains a buff.
-- **Alerts**: Windfury!, Low Health! and Low Mana! (at the share you choose), Clearcasting!, and the ready
-  alerts (Riposte!, Overpower!, Execute! and the like) the moment the spell can
+- **Alerts**: Windfury! (when a Windfury Totem gives you an extra attack), Low
+  Health! and Low Mana! (at the share you choose), Clearcasting! (mage, shaman
+  and druid), and the ready alerts (Riposte!, Overpower!, Revenge!, Execute! and
+  the like) the moment the spell can
   be used on your target, only for spells you know (a window that opens
   during the spell's cooldown shows when the cooldown ends).
 - **Cooldowns ready** (off until you tick it): "Vanish ready!" when one of your
@@ -47,11 +49,12 @@ above, and a few short alerts.
   (12,345) or short (12K) numbers; overkill; each partial effect on or off.
 - **Collect ticks**: damage over time, heals over time and power gains of one
   spell collect for the seconds you choose and show as one line. A spell can
-  have its own seconds, never merge, or show under another name.
+  have its own seconds, never merge, or show under another name (on its
+  notices too).
 - **Triggers**: lines of your own. Pick when: an aura gained (or reaching a
   number of stacks) or fading, on you or your target; your or your target's
   health or power falling below a share; a spell lighting up (Overpower,
-  Riposte, Shield Slam); a spell you cast; your target starting a cast; a crit
+  Riposte, Revenge); a spell you cast; your target starting a cast; a crit
   of at least a number; a dodge, parry or block of yours, or your attack
   dodged or parried. Then what shows: text, colour, size, area, pop and a
   sound, and whether only in combat. A new target already low shows at once.
@@ -101,7 +104,7 @@ The game's own damage numbers are the game's "Show damage" setting.
 
 ClassicAPI only: the combat log (`COMBAT_LOG_EVENT`,
 `CombatLogGetCurrentEventInfo`, `CombatLogAddFilter`), animation groups,
-`SetFormattedText` (the game writes each line's numbers),
+`SetFormattedText` (the game writes each line's numbers), `strcmputf8i`,
 `C_Spell.IsSpellReactiveReady`, `C_Spell.GetSpellCooldown`,
 `C_Spell.GetSpellTexture`, `GetSpellBaseCooldown`, `UNIT_SPELLCAST_SUCCEEDED`,
 `GetItemCooldown`, `GetItemIcon`, `C_Item.GetItemQualityByID`,
