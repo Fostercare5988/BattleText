@@ -20,9 +20,9 @@ local SCHOOL = { [2] = "|cffF6F99E", [4] = "|cffFF4444", [8] = "|cff44FF44", [16
     [32] = "|cff6600CC", [64] = "|cffCC66FF" }
 local SCHOOL_RGB = { [4] = { 1, 0.27, 0.27 }, [8] = { 0.27, 1, 0.27 }, [16] = { 0.27, 0.53, 1 },
     [32] = { 0.4, 0, 0.8 }, [64] = { 0.8, 0.4, 1 } }
--- Blizzard's placeholder icons (the client's Spell.dbc, patch-O.mpq, read 2026-12-05):
--- Fire Strike, the fire damage a weapon adds (7712-7719), wears Shadow Bolt's icon,
--- and about 90 spells wear Temp, a question mark. Their lines take their school's icon.
+-- Placeholder icons (OctoWoW's Spell.dbc, patch-5.mpq, read 2026-12-16): Fire Strike,
+-- the fire damage a weapon adds (7712, 7714-7719), wears Shadow Bolt's icon, and 8,012 spells
+-- wear Temp, a question mark. Their lines take their school's icon.
 local SHADOW_BOLT, TEMP = "Interface\\Icons\\Spell_Shadow_ShadowBolt", "Interface\\Icons\\Temp"
 local SCHOOL_ICON = { [2] = "Interface\\Icons\\Spell_Holy_HolyBolt", [4] = "Interface\\Icons\\Spell_Fire_Fire",
     [8] = "Interface\\Icons\\Spell_Nature_Lightning", [16] = "Interface\\Icons\\Spell_Frost_FrostBolt02",
