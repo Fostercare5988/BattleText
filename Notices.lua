@@ -74,7 +74,7 @@ on.CHAT_MSG_LOOT = function(text)
     for _, pattern in ipairs(LOOTS) do
         local link, n = string.match(text or "", pattern)
         if link then
-            local id = tonumber(string.match(link, "item:(%d+)"))
+            local id = C_Item.GetItemInfoInstant(link)
             local quality = id and C_Item.GetItemQualityByID(id)
             if not quality or quality >= db.lootQuality then
                 BT.Notice(KINDS.LOOT, tonumber(n) or 1, link, nil, id and GetItemIcon(id))
