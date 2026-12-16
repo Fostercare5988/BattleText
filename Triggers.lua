@@ -31,7 +31,7 @@ BT.UNITS = { { "player", "You" }, { "target", "Your target" } }
 function BT.NewTrigger()
     local t = { on = true, when = "aura", unit = "player", spell = "", value = 1, text = "%s!", r = 1, g = 1, b = 0,
         area = "Notification", size = 26, pop = true }
-    db.triggers[#db.triggers + 1] = t
+    table.insert(db.triggers, t) -- as DeleteTrigger's table.remove counts (KP-65)
     BT.TriggersChanged()
     return t
 end
