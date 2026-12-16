@@ -2,7 +2,8 @@
 -- it ("Animation"), so no Lua runs between messages. Lines about you and your
 -- attacks wait 0.3 s, and like lines merge into one (the page's Merge); notices
 -- show at once. Size, font, speed and icons are the page's.
--- UNVERIFIED: test in game, the Scale pop on a font string (read from Animation.md only).
+-- The pop is a Scale animation: a font string's glyphs grow from its origin (ClassicAPI,
+-- src/animation/Region.cpp AddAnimScale).
 local _, BT = ...
 local db = BattleTextDB
 
