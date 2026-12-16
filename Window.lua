@@ -23,7 +23,7 @@ win:RegisterForDrag("LeftButton")
 win:SetScript("OnDragStart", function() win:StartMoving() end)
 win:SetScript("OnDragStop", function() win:StopMovingOrSizing() end)
 win:Hide()
-UISpecialFrames[#UISpecialFrames + 1] = "BattleTextWindow" -- Escape closes it
+table.insert(UISpecialFrames, "BattleTextWindow") -- Escape closes it
 local title = win:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 title:SetPoint("TOP", win, "TOP", 0, -16)
 title:SetText("BattleText")

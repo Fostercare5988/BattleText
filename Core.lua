@@ -97,7 +97,7 @@ if not db.filters then
     db.filters = {}
     for _, name in ipairs({ "Strength of Earth", "Stoneskin", "Healing Stream", "Mana Spring", "Lightning Shield",
         "Judgement of Wisdom", "Vigor" }) do
-        db.filters[#db.filters + 1] = { name = name, where = "all" }
+        table.insert(db.filters, { name = name, where = "all" })
     end
 end
 for i = #db.filters, 1, -1 do
@@ -291,7 +291,7 @@ function BT.Move()
         mover = CreateFrame("Frame", "BattleTextMover", UIParent)
         mover:SetAllPoints(UIParent)
         mover:SetFrameStrata("DIALOG")
-        UISpecialFrames[#UISpecialFrames + 1] = "BattleTextMover"
+        table.insert(UISpecialFrames, "BattleTextMover") -- as the game and every addon count this list (KP-65)
         local done = CreateFrame("Button", nil, mover, "UIPanelButtonTemplate")
         done:SetWidth(90)
         done:SetHeight(22)
