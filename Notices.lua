@@ -157,8 +157,7 @@ end
 local cooldown = {} -- filled at each read (### C_Spell.GetSpellCooldown)
 local function CooldownLeft(id)
     local cd = C_Spell.GetSpellCooldown(id, cooldown)
-    if not cd or cd.duration == 0 or cd.isOnGCD then return 0 end
-    return cd.startTime + cd.duration - GetTime()
+    return cd and not cd.isOnGCD and cd.timeUntilEndOfStartRecovery or 0
 end
 
 -- Ready alerts: the spell record says when the window is open
