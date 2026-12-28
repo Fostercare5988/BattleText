@@ -170,7 +170,7 @@ local function Watch(when, unit)
         if t.unit == unit then
             local kind, share = kinds[t], Share(when, unit)
             local low = share ~= nil and share < (t.value or 0)
-            if low and kind.armed then Show(t, math.floor(share + 0.5), nil, unit == "target" and UnitName(unit) or nil) end
+            if low and kind.armed then Show(t, math.round(share), nil, unit == "target" and UnitName(unit) or nil) end
             kind.armed = share ~= nil and not low
         end
     end

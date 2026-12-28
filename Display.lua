@@ -243,7 +243,7 @@ end
 function BT.Draw(kind, icon, crit, school, amount, spell, name, tail, x1, x2)
     local area = BT.areas[kind.area] -- always one: a deleted area's kinds and triggers move first (Core.lua)
     local pop = crit and area.critPop or kind.pop
-    local size = math.floor((crit and kind.critSize or kind.size) * (area.size or db.size) / 20 + 0.5)
+    local size = math.round((crit and kind.critSize or kind.size) * (area.size or db.size) / 20)
     local font, outline = Face(area)
     local line = pop and Popped(area) or Scrolling(area, size)
     if line.size ~= size or line.font ~= font or line.outline ~= outline then

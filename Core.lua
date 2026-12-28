@@ -258,8 +258,8 @@ end
 local function Drop(name, handle)
     local x, y = handle:GetCenter()
     local cx, cy = UIParent:GetCenter()
-    BT.SetArea(name, "x", math.floor(x - cx + 0.5))
-    BT.SetArea(name, "y", math.floor(y - cy + 0.5))
+    BT.SetArea(name, "x", math.round(x - cx))
+    BT.SetArea(name, "y", math.round(y - cy))
 end
 local function Home(name)
     BT.SetArea(name, "x", nil)
